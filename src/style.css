@@ -283,3 +283,35 @@ body.touch #interact-prompt {
   #subtitle-text { font-size: 14px; }
   #objective-box { max-width: 62vw; }
 }
+
+/* ===== CP4 additions: choices, intel, confirm, act label, perf ===== */
+#objective-act { letter-spacing: 0.12em; color: #8fa8c8; opacity: 0.9; font-size: 0.72em; }
+#perf-readout { margin: 10px 0 2px; font-size: 11px; letter-spacing: 0.05em; color: #6f8298; text-align: center; min-height: 14px; }
+
+#choice-overlay {
+  position: fixed; inset: 0; z-index: 130; display: flex; align-items: flex-end; justify-content: center;
+  background: rgba(4, 7, 12, 0.35); padding: 0 16px 12vh;
+}
+.choice-box {
+  width: min(560px, 94vw); background: rgba(8, 12, 19, 0.92); border: 1px solid rgba(122, 142, 168, 0.35);
+  border-radius: 10px; padding: 18px 18px 14px;
+}
+#choice-prompt { font-size: 15px; letter-spacing: 0.06em; color: #cdd8e6; margin-bottom: 12px; text-align: center; }
+#choice-options { display: flex; flex-direction: column; gap: 8px; }
+.choice-opt {
+  font: inherit; font-size: 13.5px; letter-spacing: 0.04em; color: #dfe7f1; text-align: left;
+  background: rgba(38, 52, 72, 0.75); border: 1px solid rgba(122, 142, 168, 0.4);
+  border-radius: 8px; padding: 12px 14px; cursor: pointer;
+}
+.choice-opt:hover, .choice-opt:active { background: rgba(66, 88, 118, 0.9); }
+
+#intel-panel { position: fixed; inset: 0; z-index: 125; display: flex; align-items: center; justify-content: center; background: rgba(3, 5, 9, 0.55); }
+.intel-inner { width: min(480px, 92vw); }
+#intel-text { font-size: 14px; line-height: 1.65; color: #c6cfdb; margin: 12px 0 18px; font-style: italic; }
+
+#confirm-overlay { position: fixed; inset: 0; z-index: 140; display: flex; align-items: center; justify-content: center; background: rgba(3, 5, 9, 0.6); }
+.confirm-inner { width: min(460px, 92vw); }
+#confirm-text { font-size: 13.5px; line-height: 1.7; color: #c6cfdb; white-space: pre-line; margin-bottom: 14px; }
+
+body.touch .choice-box { margin-bottom: env(safe-area-inset-bottom, 0); }
+body.touch #choice-overlay { padding-bottom: 22vh; }

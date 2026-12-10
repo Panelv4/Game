@@ -24,7 +24,7 @@
     <!-- HUD -->
     <div id="hud" class="hidden">
       <div id="objective-box">
-        <div class="label">OBJECTIVE</div>
+        <div class="label" id="objective-act">ACT I — ARRIVAL</div>
         <div id="objective-text">Infiltrate the compound</div>
       </div>
       <div id="compass"><span id="compass-text">N</span></div>
@@ -108,6 +108,34 @@
       </div>
     </div>
 
+    <!-- story choice overlay -->
+    <div id="choice-overlay" class="hidden">
+      <div class="choice-box">
+        <div id="choice-prompt"></div>
+        <div id="choice-options"></div>
+      </div>
+    </div>
+
+    <!-- intel / evidence panel -->
+    <div id="intel-panel" class="hidden">
+      <div class="panel intel-inner">
+        <h2 id="intel-title"></h2>
+        <div id="intel-text"></div>
+        <button class="menu-btn primary" id="btn-intel-close">CLOSE</button>
+      </div>
+    </div>
+
+    <!-- confirm dialog (mic privacy) -->
+    <div id="confirm-overlay" class="hidden">
+      <div class="panel confirm-inner">
+        <div id="confirm-text"></div>
+        <div class="menu-buttons">
+          <button class="menu-btn" id="btn-confirm-no">NOT NOW</button>
+          <button class="menu-btn primary" id="btn-confirm-yes">ENABLE</button>
+        </div>
+      </div>
+    </div>
+
     <!-- settings -->
     <div id="settings-screen" class="hidden panel-screen">
       <div class="panel">
@@ -118,15 +146,26 @@
         <div class="setting-row"><label>Voice</label><input type="range" id="set-voice" min="0" max="100" value="100"></div>
         <div class="setting-row"><label>Mic sensitivity</label><input type="range" id="set-mic" min="0" max="100" value="55"></div>
         <div class="setting-row"><label>Mouse / look sensitivity</label><input type="range" id="set-look" min="10" max="200" value="100"></div>
+        <div class="setting-row"><label>Brightness</label><input type="range" id="set-brightness" min="75" max="160" value="100"></div>
         <div class="setting-row">
           <label>Graphics quality</label>
-          <select id="set-quality"><option value="low">Low</option><option value="medium" selected>Medium</option><option value="high">High</option></select>
+          <select id="set-quality">
+            <option value="auto" selected>Auto (recommended)</option>
+            <option value="low">Low</option>
+            <option value="balanced">Balanced</option>
+            <option value="high">High</option>
+          </select>
+        </div>
+        <div class="setting-row">
+          <label>Subtitles</label>
+          <select id="set-subtitles"><option value="on" selected>On</option><option value="off">Off</option></select>
         </div>
         <div class="setting-row">
           <label>Microphone</label>
           <button id="btn-enable-mic" class="menu-btn small">ENABLE MIC</button>
           <span id="mic-enable-state" class="hint">off</span>
         </div>
+        <div id="perf-readout" class="hint"></div>
         <button class="menu-btn primary" id="btn-settings-back">BACK</button>
       </div>
     </div>

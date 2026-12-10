@@ -21,17 +21,22 @@ import { createNPC } from './entities/npc.js';
 import { createGirls } from './entities/girls.js';
 import { createCinematics } from './game/cinematics.js';
 import { createDirector } from './game/director.js';
+import { initPerf, QUALITY } from './core/perf.js';
+import { loadSettings as loadSavedSettings, saveSettings as persistSettings, loadProgress, recordEnding } from './core/save.js';
 
-const DEFAULT_SETTINGS = {
-  master: 85, sfx: 90, amb: 80, voice: 100, mic: 55, look: 100, quality: 'medium',
-};
-
+// Unified settings — save.js is the source of truth (quality, sensitivity, brightness,
+// subtitles, micConsent). Legacy field names are kept for existing consumers.
 function loadSettings() {
-  try {
-    const raw = localStorage.getItem('nightfall_settings');
-    if (raw) return { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
-  } catch (e) { /* ignore */ }
-  return { ...DEFAULT_SETTINGS };
+  const s = loadSavedSettings();
+  return {
+    master: s.master ?? 85, sfx: s.sfx ?? 90, amb: s.amb ?? 80, voice: s.voice ?? 100,
+    mic: s.micSens ?? 55, look: (s.sensitivity ?? 1) * 100,
+    quality: s.quality === 'auto' ? 'high' : s.quality,  // legacy alias
+    qName: s.quality,
+    brightness: s.brightness ?? 1,
+    subtitles: s.subtitles !== false && s.subtitles !== 'off',
+    micConsent: s.micConsent,
+  };
 }
 
 // film-look pass: chromatic aberration, grade, vignette, animated grain
@@ -88,11 +93,11 @@ async function boot() {
     powerPreference: 'high-performance',
   });
   renderer.setSize(window.innerWidth, window.innerHeight);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, settings.quality === 'high' ? 2 : 1.5));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5)); // perf.js adjusts per profile
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.5;
+  renderer.toneMappingExposure = 1.5 * (settings.brightness ?? 1); // visibility baseline × user brightness
   renderer.outputColorSpace = THREE.SRGBColorSpace;
 
   const scene = new THREE.Scene();
@@ -109,24 +114,35 @@ async function boot() {
     voicesEnabled: true,
     training: false,
     isTouch,
+    subtitles: settings.subtitles,
   };
   if (isTouch) document.body.classList.add('touch');
   window.__nightfall = ctx;
 
+  // ---- performance harness (on-device measurement + dynamic resolution) ----
+  initPerf(ctx);
+  ctx.q = QUALITY[settings.qName] || QUALITY.balanced;
+  ctx.qName = ctx.q.name;
+  ctx.saveSettings = persistSettings;
+  ctx.setProgress = (id, stats) => recordEnding(id, stats);
+  ctx.setBrightness = (b) => { renderer.toneMappingExposure = 1.5 * b; };
+
   // ---- post-processing ----
   let composer = null;
-  if (settings.quality !== 'low') {
+  if (ctx.q.bloom) {
     composer = new EffectComposer(renderer);
     composer.addPass(new RenderPass(scene, camera));
     const bloom = new UnrealBloomPass(
       new THREE.Vector2(window.innerWidth, window.innerHeight),
-      settings.quality === 'high' ? 0.42 : 0.3, 0.65, 0.82
+      settings.qName === 'high' ? 0.42 : 0.3, 0.65, 0.82
     );
     composer.addPass(bloom);
     const grade = new ShaderPass(GradeShader);
     composer.addPass(grade);
     composer.addPass(new OutputPass());
+    ctx.bloomPass = bloom;
     ctx.gradePass = grade;
+    ctx.composer = composer;
   }
 
   ctx.audio = createAudio();
@@ -158,6 +174,7 @@ async function boot() {
   ctx.building = createBuilding(ctx);
   ctx.ui.setProgress(0.78, 'Calling the storm…');
   ctx.weather = createWeather(ctx);
+  ctx.perf.setQuality(settings.qName); // apply profile counts now that grass/rain exist
   ctx.cinematics = createCinematics(ctx);
   ctx.ui.setProgress(0.88, 'Deploying agents…');
   ctx.player = createPlayer(ctx);
@@ -210,17 +227,39 @@ async function boot() {
     ctx.ui.hideMenu();
     ctx.audio.startAmbient();
     ctx.audio.resume();
-    ctx.mic.enable().then((ok) => {
-      const el = document.getElementById('mic-enable-state');
-      if (el) el.textContent = ok ? 'listening' : 'denied';
-      ctx.events.emit('subtitle', {
-        speaker: 'SYSTEM',
-        text: ok
-          ? 'Microphone live — your voice carries in the game. Whisper to stay hidden.'
-          : 'Microphone off — enable it in settings for voice detection.',
-        italic: true,
+
+    // ---- microphone: explicit consent, optional, local-only processing ----
+    function enableMic() {
+      ctx.mic.enable().then((ok) => {
+        const el = document.getElementById('mic-enable-state');
+        if (el) el.textContent = ok ? 'listening' : 'denied';
+        ctx.events.emit('subtitle', {
+          speaker: 'SYSTEM',
+          text: ok
+            ? 'Microphone live — your voice carries in the game. Whisper to stay hidden. Audio never leaves this device.'
+            : 'Microphone unavailable — keyboard controls work fully.',
+          italic: true,
+        });
       });
-    });
+    }
+    function micFallbackLine() {
+      const el = document.getElementById('mic-enable-state');
+      if (el) el.textContent = 'off';
+      ctx.events.emit('subtitle', {
+        speaker: 'SYSTEM', text: 'No microphone — the captors cannot hear you. Keyboard controls work fully.', italic: true,
+      });
+    }
+    const saved = loadSavedSettings();
+    if (saved.micConsent === true) enableMic();
+    else if (saved.micConsent === null) {
+      ctx.ui.confirm(
+        'VOICE DETECTION\n\nLets the captors hear you through your microphone — whispering, talking or shouting all carry in the game.\n\nAudio is processed on this device only. It is never recorded, stored, or sent anywhere.',
+        () => { persistSettings({ micConsent: true }); enableMic(); },
+        () => { persistSettings({ micConsent: false }); micFallbackLine(); }
+      );
+    } else {
+      micFallbackLine();
+    }
     if (training) {
       ctx.director.d.phase = 'gate';
       ctx.director.setObjective('TRAINING — explore the compound and test your gear');
@@ -244,12 +283,13 @@ async function boot() {
     }
   });
 
-  window.addEventListener('resize', () => {
+  ctx.onResize = () => {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
     renderer.setSize(window.innerWidth, window.innerHeight);
     composer?.setSize(window.innerWidth, window.innerHeight);
-  });
+  };
+  window.addEventListener('resize', ctx.onResize);
 
   // ---------- main loop ----------
   const clock = new THREE.Clock();
@@ -267,6 +307,10 @@ async function boot() {
     requestAnimationFrame(frame);
     const dt = clamp(clock.getDelta(), 0, 0.05);
     ctx.elapsed += dt;
+    ctx.perf.sample(dt);
+    ctx.perf.tick(performance.now());
+    if ((ctx.frameN = (ctx.frameN || 0) + 1) % 30 === 0) ctx.perf.updateLow();
+    if (ctx.frameN % 120 === 0) ctx.ui.perfReadout?.(ctx.perf.readout());
 
     ctx.mic.update(dt);
 

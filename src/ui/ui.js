@@ -1,4 +1,5 @@
-// DOM UI: loading, menus, HUD, subtitles, prompts, story cards, end screens.
+// DOM UI: loading, menus, HUD, subtitles, prompts, story cards, choices,
+// intel panels, confirm dialogs, end screens.
 import { clamp } from '../core/utils.js';
 import { grainDataURL } from '../world/textures.js';
 
@@ -23,6 +24,11 @@ export function createUI(ctx) {
     shushButton: $('shush-button'),
     compassText: $('compass-text'),
     endTitle: $('end-title'), endBody: $('end-body'), endStats: $('end-stats'),
+    objectiveAct: $('objective-act'),
+    choiceOverlay: $('choice-overlay'), choicePrompt: $('choice-prompt'), choiceOptions: $('choice-options'),
+    intelPanel: $('intel-panel'), intelTitle: $('intel-title'), intelText: $('intel-text'),
+    confirmOverlay: $('confirm-overlay'), confirmText: $('confirm-text'),
+    perfReadout: $('perf-readout'),
   };
 
   // film grain background
@@ -34,13 +40,14 @@ export function createUI(ctx) {
 
   // ---------- events from the game ----------
   ctx.events.on('subtitle', ({ speaker, text, italic }) => {
+    if (ctx.subtitles === false) return;
     els.subtitleSpeaker.textContent = speaker || '';
     els.subtitleText.textContent = text || '';
     els.subtitleText.style.fontStyle = italic ? 'italic' : 'normal';
     els.subtitleBar.classList.remove('hidden');
     subtitleTimer = Math.max(2.6, Math.min(6.5, 1.6 + (text?.length ?? 0) * 0.038));
   });
-  ctx.events.on('objective', ({ text }) => setObjective(text));
+  ctx.events.on('objective', ({ text, act }) => setObjective(text, act));
   ctx.events.on('prompt', ({ text, key }) => setPrompt(text, key));
   ctx.events.on('hitmark', () => {
     hitTimer = 0.18;
@@ -76,7 +83,8 @@ export function createUI(ctx) {
   });
 
   // ---------- helpers ----------
-  function setObjective(text) {
+  function setObjective(text, act) {
+    if (act && els.objectiveAct) els.objectiveAct.textContent = act;
     els.objectiveText.textContent = text;
     els.objectiveText.parentElement.style.opacity = '0';
     els.objectiveText.parentElement.style.transition = 'opacity 0.5s';
@@ -131,16 +139,69 @@ export function createUI(ctx) {
     });
   }
 
-  function showEnd(win, stats) {
+  function showEnd(win, stats, ending = null) {
     els.end.classList.remove('hidden');
     els.end.classList.toggle('fail', !win);
-    els.endTitle.textContent = win ? 'MISSION COMPLETE' : 'MISSION FAILED';
-    els.endBody.textContent = win
-      ? 'All three girls are in the van and the storm swallowed the sound of the whole operation. Nobody will ever know you were there.'
-      : 'You went down in the storm. The girls are still inside that house. Try again — quieter this time.';
+    els.endTitle.textContent = ending?.title ?? (win ? 'MISSION COMPLETE' : 'MISSION FAILED');
+    if (ending?.lines?.length) {
+      els.endBody.innerHTML = ending.lines
+        .map((l) => `<div class="end-line"><b>${l.speaker}</b> — ${l.text}</div>`)
+        .join('');
+    } else {
+      els.endBody.textContent = win
+        ? 'All three girls are in the van and the storm swallowed the sound of the whole operation. Nobody will ever know you were there.'
+        : 'You went down in the storm. The girls are still inside that house. Try again — quieter this time.';
+    }
     els.endStats.innerHTML = Object.entries(stats)
       .map(([k, v]) => `<div class="k">${k.toUpperCase()}</div><div class="v">${v}</div>`)
       .join('');
+  }
+
+  // ---------- story choice (trust-affecting) ----------
+  function choice(data, onPick) {
+    if (!els.choiceOverlay) return onPick?.(data.options[0]);
+    els.choicePrompt.textContent = data.prompt;
+    els.choiceOptions.innerHTML = '';
+    for (const opt of data.options) {
+      const b = document.createElement('button');
+      b.className = 'choice-opt';
+      b.textContent = opt.label;
+      b.addEventListener('click', () => {
+        ctx.audio.resume();
+        ctx.audio.play('ui_click', { volume: 0.5 });
+        els.choiceOverlay.classList.add('hidden');
+        onPick?.(opt);
+      });
+      els.choiceOptions.appendChild(b);
+    }
+    els.choiceOverlay.classList.remove('hidden');
+  }
+
+  // ---------- intel / evidence panel ----------
+  function intel(title, text) {
+    if (!els.intelPanel) return;
+    els.intelTitle.textContent = title;
+    els.intelText.textContent = text;
+    els.intelPanel.classList.remove('hidden');
+  }
+  $('btn-intel-close')?.addEventListener('click', () => {
+    ctx.audio.play('ui_click', { volume: 0.5 });
+    els.intelPanel?.classList.add('hidden');
+  });
+
+  // ---------- confirm dialog (mic privacy consent) ----------
+  function confirm(text, onYes, onNo) {
+    if (!els.confirmOverlay) return onYes?.();
+    els.confirmText.textContent = text;
+    els.confirmOverlay.classList.remove('hidden');
+    const close = () => els.confirmOverlay.classList.add('hidden');
+    $('btn-confirm-yes').onclick = () => { close(); onYes?.(); };
+    $('btn-confirm-no').onclick = () => { close(); onNo?.(); };
+  }
+
+  // ---------- live perf readout (on-device measurement) ----------
+  function perfReadout(str) {
+    if (els.perfReadout) els.perfReadout.textContent = str;
   }
 
   // ---------- menu wiring ----------
@@ -177,23 +238,51 @@ export function createUI(ctx) {
       if (!el) return;
       el.addEventListener('input', () => fn(Number(el.value)));
     };
+    // reflect current settings in the controls
+    const initVal = (id, v) => { const el = $(id); if (el && v != null) el.value = v; };
+    initVal('set-master', ctx.settings.master);
+    initVal('set-sfx', ctx.settings.sfx);
+    initVal('set-amb', ctx.settings.amb);
+    initVal('set-voice', ctx.settings.voice);
+    initVal('set-mic', ctx.settings.mic);
+    initVal('set-look', ctx.settings.look);
+    initVal('set-brightness', Math.round((ctx.settings.brightness ?? 1) * 100));
+    if ($('set-quality')) $('set-quality').value = ctx.settings.qName ?? 'auto';
+    if ($('set-subtitles')) $('set-subtitles').value = ctx.settings.subtitles === false ? 'off' : 'on';
     bindRange('set-master', (v) => { ctx.audio.setVolume('master', v / 100); saveSetting('master', v); });
     bindRange('set-sfx', (v) => { ctx.audio.setVolume('sfx', v / 100); saveSetting('sfx', v); });
     bindRange('set-amb', (v) => { ctx.audio.setVolume('amb', v / 100); saveSetting('amb', v); });
     bindRange('set-voice', (v) => { ctx.audio.setVolume('voice', v / 100); saveSetting('voice', v); });
     bindRange('set-mic', (v) => { ctx.mic.setSensitivity(v / 100); saveSetting('mic', v); });
     bindRange('set-look', (v) => { ctx.input.setSensitivity(v / 100); saveSetting('look', v); });
+    bindRange('set-brightness', (v) => {
+      ctx.setBrightness?.(v / 100);
+      saveSetting('brightness', v / 100);
+    });
     $('set-quality')?.addEventListener('change', (e) => {
-      saveSetting('quality', e.target.value);
-      $('mic-enable-state').textContent = 'needs restart';
+      const q = e.target.value;
+      saveSetting('quality', q);
+      ctx.perf?.setQuality(q); // live: shadows, particles, resolution follow
+    });
+    $('set-subtitles')?.addEventListener('change', (e) => {
+      const on = e.target.value !== 'off';
+      ctx.subtitles = on;
+      saveSetting('subtitles', on ? 'on' : 'off');
+      if (!on) els.subtitleBar.classList.add('hidden');
     });
   }
 
+  // settings persist through save.js (schema keys); legacy ctx.settings kept in sync
   function saveSetting(k, v) {
     ctx.settings[k] = v;
-    try {
-      localStorage.setItem('nightfall_settings', JSON.stringify(ctx.settings));
-    } catch (e) { /* ignore */ }
+    const schemaMap = {
+      look: ['sensitivity', v / 100], mic: ['micSens', v],
+      quality: ['quality', v], brightness: ['brightness', v],
+      subtitles: ['subtitles', v === 'on' || v === true],
+      master: ['master', v], sfx: ['sfx', v], amb: ['amb', v], voice: ['voice', v],
+    };
+    const mapped = schemaMap[k];
+    ctx.saveSettings?.({ ...(mapped ? { [mapped[0]]: mapped[1] } : {}), [k]: v });
   }
 
   function showMenu() {
@@ -257,5 +346,6 @@ export function createUI(ctx) {
   return {
     setProgress, hideLoading, setCinematic, storySequence, showEnd, bindMenu,
     showMenu, hideMenu, showPause, setObjective, setPrompt, update,
+    choice, intel, confirm, perfReadout,
   };
 }
