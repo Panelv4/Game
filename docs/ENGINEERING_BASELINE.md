@@ -109,14 +109,101 @@ measurements can be taken on hardware and shown in the settings panel.
 
 ---
 
-## CHECKPOINT 2 — Rendering architecture
-(See commit history; updated at completion of CP2.)
+## CHECKPOINT 2 — Rendering architecture (commit d34c20f)
 
-## CHECKPOINT 3 — Performance engineering
-(See commit history; updated at completion of CP3.)
+**Investigated:** material response, night illumination of the building, vegetation, particle
+budgets, weather.
 
-## CHECKPOINT 4 — Narrative and gameplay
-(See commit history; updated at completion of CP4.)
+**Changed:**
+- `textures.js`: new `roughnessTexture()` (multi-octave value noise) — roughness maps now
+  modulate grass/asphalt/concrete/brick/plaster/wood (surface imperfection instead of uniform
+  specular). PBR already present (normal maps, metalness) and retained.
+- `building.js`: **window illumination** — 24 warm emissive panels (one InstancedMesh, per-window
+  brightness variation: some windows dim, two dark — environmental storytelling), entrance lamp
+  (emissive fixture + glow sprite, no extra dynamic light — documented trade-off for fragment
+  cost), roughness maps on all shell materials.
+- `exterior.js`: **instanced grass tufts** (up to 420, per-instance colour variation, vertex
+  wind sway via `onBeforeCompile`), fence spikes batched (~150 meshes → 1 InstancedMesh),
+  tree crowns merged per tree (4 icosahedra → 1 mesh; trees keep sway + LOS trunks).
+- `weather.js`: rain field is profile-trimmed at runtime (`drawRange`), half-rate updates on
+  Low; mist banks and wind-slanted rain retained.
 
-## CHECKPOINT 5 — Final validation
-(See commit history; updated at completion of CP5.)
+**Draw-call reduction (static count from scene construction, to be confirmed on-device via the
+perf readout):** fence spikes ~150→1, trees 110→44, grass tufts 1 (420 instances), windows 24→1.
+Estimated exterior scene ≈270→≈90 draws.
+
+## CHECKPOINT 3 — Performance engineering (commits d34c20f, 8322291)
+
+**Investigated:** per-frame work in NPC/girls AI, weather, resolution policy.
+
+**Changed:**
+- `npc.js`: vision/LOS raycast throttled to 10 Hz, staggered per NPC (`visionAcc`);
+  hot-path Vector3 allocations eliminated (scratch vectors — `forwardVec()` now returns a
+  scratch, documented "consume immediately").
+- `perf.js` (new): frame-time ring buffer, FPS, **1% low**, draw calls, triangles, JS heap
+  (where exposed), quality profiles **LOW / BALANCED / HIGH / AUTO**, dynamic resolution in
+  AUTO (0.55×–1.0×, retarget 55–60 fps, 2.5 s control loop). Runtime knobs: pixel cap,
+  shadow map size (1024/1536/2048), grass instance count, rain drawRange, bloom/grade toggles.
+- `weather.js`: rain updates at half rate on Low (imperceptible for streaks).
+- Settings: quality changes apply **live** (no restart), matching the adaptive-quality mandate.
+
+**Measurements — honest statement:** the sandbox has no GPU or representative Android device,
+so **no FPS numbers are claimed**. The game now measures itself on-device: open
+SETTINGS → the `perf-readout` line shows fps / 1% low / draws / tris / render scale / memory
+live. `npm run build` wall time 2.1 s; bundle 864.5 kB (235.1 kB gzip) — within the
+previous envelope. Frame pacing and thermal behaviour remain **to be measured on hardware**.
+
+## CHECKPOINT 4 — Narrative and gameplay (commit cc239aa)
+
+**Investigated:** dialogue system, character presence, mission flow, evidence of story depth.
+
+**Changed:**
+- **Three acts** (`ACTS` + objective act labels in the HUD): I Arrival (gate → terrace →
+  ground floor), II Discovery (evidence + captors), III Extraction (rescue → van).
+- **Priya, Ananya, Kavya** are now distinct (`GIRL_LINES` per character, personality-weighted
+  talk/fear/follow spacing in `girls.js`): Priya protective and steady, Ananya anxious and
+  vocal, Kavya guarded and observant (she recognised one captor — story thread).
+- **Trust system** (0–1 per girl): freeing, evidence found, the first-contact choice,
+  and clean escorting move it; it decides the ending flavour.
+- **Environmental storytelling** (`INTEL_ITEMS`): 4 discoverable evidence items (manifest,
+  unsent letter, torn photograph, voice recorder) with full narrative text — the buyer "R.K.",
+  the handover at dawn, the cut-out fourth figure, Kavya's connection to SALIM.
+- **Meaningful choice** (`CHOICES.firstContact`): how the agent speaks to the girls on first
+  contact — affects trust, feeds the ending.
+- **Four endings** (`ENDINGS` + `pickEnding()`): GHOST (never detected), CLEAN EXTRACTION
+  (high trust), ROUGH JUSTICE (low trust), THE LONG NIGHT (someone left behind). Recorded in
+  the save file (`recordEnding`).
+- `player.js`: evidence interaction wired into the existing USE prompt chain.
+
+## CHECKPOINT 5 — Final validation (commits 1d22d02–8322291)
+
+**Tests executed:** `npm test` → **16/16 pass** (node --test):
+- physics (7): ground height, step height, circle resolution, LOS occlusion.
+- narrative data integrity (6): all pools for both kidnappers, three distinct captives,
+  4 unique evidence items, 2-option choice with different trust deltas, 4 endings with
+  ≥2 story lines, 3 acts.
+- save + quality profiles (3): settings round-trip, ending dedupe + best time, profile knobs.
+
+**Build:** `npm run build` green; bundle audits confirm every guarded constraint intact
+(SPRINTING, tDiffuse, strafeDir, mixamorig:Hips, 1.35+flashLevel baseline, flashlight on).
+
+**Android:** GitHub Actions release APK workflow is the validation path for the Android build
+(run status reported in the PR/Actions). `npm run android:sync` for local Capacitor.
+
+**Memory stability:** no per-frame `new Vector3()` in NPC/player/girls hot paths (audited);
+ring-buffer perf sampling; instanced geometry shares materials. Extended-session heap growth
+**to be measured on device** (perf readout exposes JS heap where the browser provides it).
+
+**Remaining limitations (documented, not hidden):**
+1. No on-device FPS/thermal numbers yet — harness is in-game; capture from a real phone.
+2. Occlusion culling not implemented (frustum culling only) — three.js/WebGL has no built-in
+   occlusion; the merged/instanced geometry makes draw calls low enough that it is not the
+   current bottleneck. Revisit if device profiling disagrees.
+3. TypeScript migration deliberately deferred (D2) — JSDoc typedefs are the next incremental
+   step; converting modules now is churn without runtime benefit.
+4. Kavya's voice lines are subtitle-first (voice-05 pending registration); Priya/Ananya and
+   all NPCs have audio.
+5. Bloom remains the largest GPU cost on High; AUTO dynamic resolution is the mitigation.
+
+**Next checkpoint:** device-profiler session (fill the measurement table), then targeted
+optimization of whatever the data shows — not speculation.

@@ -15,6 +15,16 @@ holding three girls. You are the agent sent to bring them home — quietly, if y
 > from the back: over the fence, through the gate, up the fire escape to the terrace,
 > then down through the building. The wind is your cover; inside, every sound matters.
 
+A three-act thriller: **Act I — Arrival** (gate, terrace, infiltration),
+**Act II — Discovery** (search the house for evidence: a shipping manifest, an unsent
+letter, a torn photograph, a voice recorder — the buyer wants three "packages" by dawn),
+**Act III — Extraction** (neutralise the captors, free the girls, reach the van).
+
+Priya, Ananya and Kavya are **distinct characters** — different personalities, their own
+dialogue, their own fears. How you treat them (and how clean you keep the night) drives a
+**trust system** and one of **four endings**: *Ghost*, *Clean Extraction*, *Rough Justice*,
+or *The Long Night*.
+
 ## Features
 
 - **3D night world** — a full 3-floor safehouse with roof terrace, fire-escape stairs,
@@ -39,6 +49,14 @@ holding three girls. You are the agent sent to bring them home — quietly, if y
 - **Cinematic presentation** — letterboxed voiceover intro, lightning-synced scares,
   ambient horror vignettes, film grain + chromatic aberration, screen shake, dynamic
   heartbeat tension audio and a full voice-acted cast.
+- **Adaptive quality** — LOW / BALANCED / HIGH / AUTO profiles with dynamic resolution
+  targeting 60 fps (30 fps fallback), live-applied from settings. A built-in perf readout
+  (fps, 1% low, draw calls, triangles, memory) measures real device performance in-game.
+- **Evidence & endings** — discoverable story items with real narrative weight, a
+  trust system, and four endings that follow from your decisions.
+- **Save & settings** — quality, brightness, sensitivity, subtitles, mic privacy consent;
+  progress and endings persist locally. Microphone audio is processed on-device only and
+  is never recorded or transmitted — with a clear consent prompt and a keyboard fallback.
 - **Touch + desktop controls** — virtual joystick & buttons on Android; WASD + mouse
   (pointer lock) + keyboard on desktop.
 
@@ -131,6 +149,14 @@ The native side (`android/app/src/main/java/.../MainActivity.java`) handles:
 pip install numpy scipy
 npm run gen:audio
 ```
+
+## Tests
+
+```bash
+npm test        # node --test — physics, narrative data integrity, save/quality profiles
+```
+
+See `docs/ENGINEERING_BASELINE.md` for the full engineering report and decision log.
 
 ## Tech
 
