@@ -229,6 +229,18 @@ export function createPlayer(ctx) {
       ctx.events.emit('prompt', { text: 'Open the back gate', key: 'F' });
       return;
     }
+    // evidence pickups (environmental storytelling)
+    if (ctx.intelItems) {
+      for (const item of ctx.intelItems) {
+        if (item.taken) continue;
+        const d = position.distanceTo(item.pos);
+        if (d < 2.5 && Math.abs(item.pos.y - position.y) < 2.2) {
+          interactTarget = { type: 'intel', item };
+          ctx.events.emit('prompt', { text: `Read the ${item.title.toLowerCase()}`, key: 'F' });
+          return;
+        }
+      }
+    }
     // free the girls
     if (!ctx.girls.anyFreed) {
       const c = ctx.girls.roomCenter();
@@ -246,6 +258,7 @@ export function createPlayer(ctx) {
     if (tryTakedown()) return;
     if (interactTarget?.type === 'gate') ctx.exterior.openGate();
     else if (interactTarget?.type === 'free') ctx.girls.free(position);
+    else if (interactTarget?.type === 'intel') ctx.useIntel?.(interactTarget.item);
   }
 
   // ---- main update ----

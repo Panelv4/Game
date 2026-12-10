@@ -1,19 +1,24 @@
-// Mission director v2: gate -> terrace -> ground floor -> rescue -> escort.
+// Mission director v3: three-act structure (arrival → discovery → extraction),
+// environmental storytelling (evidence), meaningful choice, trust-driven endings.
 // Ambient scares, mic->noise bridge, combat reactions, win/lose, stats.
 import * as THREE from 'three';
 import { randRange, clamp, formatTime } from '../core/utils.js';
-import { speak } from './dialogue.js';
+import { speak, INTEL_ITEMS, CHOICES, ENDINGS } from './dialogue.js';
+import { recordEnding } from '../core/save.js';
 
 export function createDirector(ctx) {
   const d = {
     phase: 'menu', // menu | intro | gate | terrace | infiltrate | clear | rescue | escort | done
+    act: 'ACT I — ARRIVAL',
     startTime: 0,
     scareTimer: randRange(28, 55),
     micNoiseTimer: 0,
     screamCd: 0,
     objective: '',
+    choiceDone: false,
+    choiceTimer: 5,
     stats: {
-      time: 0, detections: 0, shots: 0, takedowns: 0, shushes: 0, girlsSaved: 0,
+      time: 0, detections: 0, shots: 0, takedowns: 0, shushes: 0, girlsSaved: 0, intel: 0,
     },
   };
 
@@ -35,7 +40,7 @@ export function createDirector(ctx) {
   ctx.events.on('gateOpened', () => {
     if (d.phase === 'gate') {
       d.phase = 'terrace';
-      setObjective('Climb the fire-escape stairs to the terrace');
+      setObjective('Climb the fire-escape stairs to the terrace', 'ACT I — ARRIVAL');
     }
   });
 
@@ -43,7 +48,7 @@ export function createDirector(ctx) {
     d.stats.girlsSaved = 3;
     if (d.phase !== 'escort' && d.phase !== 'done') {
       d.phase = 'escort';
-      setObjective('Escort the girls to the van');
+      setObjective('Escort the girls to the van', 'ACT III — EXTRACTION');
       speak(ctx, 'agent_move', { maxDist: 22 });
     }
   });
@@ -54,11 +59,51 @@ export function createDirector(ctx) {
     if (!win) setTimeout(() => finish(false), 900);
   });
 
-  function setObjective(text) {
+  function setObjective(text, act) {
+    if (act) d.act = act;
     if (d.objective === text) return;
     d.objective = text;
-    ctx.events.emit('objective', { text });
+    ctx.events.emit('objective', { text, act: d.act });
   }
+
+  // ---------- environmental storytelling: evidence items ----------
+  const paperMat = new THREE.MeshStandardMaterial({ color: 0xcfc8b8, roughness: 0.92, side: THREE.DoubleSide, emissive: 0x1c1a14 });
+  const photoMat = new THREE.MeshStandardMaterial({ color: 0x2a3444, roughness: 0.82, side: THREE.DoubleSide, emissive: 0x11151c });
+  const boxMat = new THREE.MeshStandardMaterial({ color: 0x22262c, roughness: 0.5, metalness: 0.55 });
+  const intelItems = INTEL_ITEMS.map((def, i) => {
+    const pos = new THREE.Vector3(...def.pos);
+    let mesh;
+    if (def.kind === 'paper') {
+      mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.4), paperMat);
+      mesh.rotation.set(-Math.PI / 2, 0, i * 1.7);
+    } else if (def.kind === 'photo') {
+      mesh = new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.27), photoMat);
+      mesh.rotation.set(-Math.PI / 2, 0, i * 1.3);
+    } else {
+      mesh = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.1, 0.27), boxMat);
+      mesh.rotation.y = i * 1.9;
+    }
+    mesh.position.copy(pos);
+    ctx.scene.add(mesh);
+    return { ...def, pos, mesh, taken: false };
+  });
+  ctx.intelItems = intelItems;
+
+  ctx.useIntel = (item) => {
+    if (!item || item.taken) return;
+    item.taken = true;
+    item.mesh.visible = false;
+    d.stats.intel++;
+    ctx.audio.play('cloth', { volume: 0.3 });
+    ctx.ui.intel(item.title, item.text);
+    for (const g of ctx.girls.list) ctx.girls.modifyTrust(g.id, 0.04);
+    ctx.events.emit('intelFound', { id: item.id });
+    if (d.stats.intel === 3) {
+      ctx.events.emit('subtitle', {
+        speaker: 'COMMAND', text: 'Good finds. The pattern is clear now — this was a handover. Get those girls out.', italic: true,
+      });
+    }
+  };
 
   // ---------- mission flow ----------
   async function startMission() {
@@ -100,12 +145,23 @@ export function createDirector(ctx) {
     ], () => {
       ctx.ui.setCinematic(false);
       d.phase = 'gate';
-      setObjective('Open the back gate');
+      setObjective('Open the back gate', 'ACT I — ARRIVAL');
     });
+  }
+
+  // ending selection — driven by outcomes and trust, not arbitrary
+  function pickEnding() {
+    const saved = ctx.girls.list.filter((g) => g.freed).length;
+    if (saved < 3) return 'lost';
+    if (d.stats.detections === 0) return 'ghost';
+    return ctx.girls.avgTrust >= 0.62 ? 'clean' : 'rough';
   }
 
   function finish(win) {
     d.stats.time = ctx.elapsed - d.startTime;
+    const endingId = win ? pickEnding() : 'lost';
+    const ending = ENDINGS[endingId] ?? ENDINGS.lost;
+    try { recordEnding(endingId, { time: d.stats.time, intel: d.stats.intel, detections: d.stats.detections }); } catch (e) { /* private mode */ }
     if (win) {
       ctx.ui.setCinematic(true);
       const cam = ctx.camera.position.clone();
@@ -129,10 +185,10 @@ export function createDirector(ctx) {
         },
       ], () => {
         ctx.ui.setCinematic(false);
-        ctx.ui.showEnd(true, summarize());
+        ctx.ui.showEnd(true, summarize(), ending);
       });
     } else {
-      ctx.ui.showEnd(false, summarize());
+      ctx.ui.showEnd(false, summarize(), ENDINGS.lost);
     }
   }
 
@@ -143,6 +199,7 @@ export function createDirector(ctx) {
       shots: String(d.stats.shots),
       takedowns: String(d.stats.takedowns),
       shushes: String(d.stats.shushes),
+      evidence: `${d.stats.intel} / 4`,
       girls: `${d.stats.girlsSaved} / 3`,
     };
   }
@@ -197,22 +254,35 @@ export function createDirector(ctx) {
     if (d.phase === 'terrace') {
       if (p.y > ROOF - 0.7 && Math.abs(p.x) < 12 && p.z > -9 && p.z < 7) {
         d.phase = 'infiltrate';
-        setObjective('Get down to the ground floor — the girls are there');
+        setObjective('Get down to the ground floor — the girls are there', 'ACT I — ARRIVAL');
         ctx.audio.play('stinger', { volume: 0.2 });
         ctx.events.emit('subtitle', { speaker: '—', text: '*the roof is soaked — the house breathes below*', italic: true });
       }
     } else if (d.phase === 'infiltrate') {
       if (p.y < 0.6 && ctx.world.isInside(p)) {
         d.phase = 'clear';
-        setObjective('Neutralise the two captors — or slip past them');
+        d.choiceTimer = 5;
+        setObjective('Search for evidence — then neutralise the two captors', 'ACT II — DISCOVERY');
         ctx.audio.play('stinger', { volume: 0.22 });
         ctx.events.emit('subtitle', { speaker: '—', text: '*the house smells of smoke and fear*', italic: true });
       }
     } else if (d.phase === 'clear') {
+      // meaningful choice — first contact with the captives' room
+      if (!d.choiceDone && !ctx.cinematics.active) {
+        d.choiceTimer -= dt;
+        if (d.choiceTimer <= 0) {
+          d.choiceDone = true;
+          ctx.ui.choice(CHOICES.firstContact, (opt) => {
+            for (const g of ctx.girls.list) ctx.girls.modifyTrust(g.id, opt.trust);
+            ctx.events.emit('subtitle', { speaker: 'AGENT', text: opt.label.replace(/^"|"$/g, ''), italic: false });
+            ctx.audio.playVoice(opt.line, { volume: 1, maxDist: 12 }).catch?.(() => {});
+          });
+        }
+      }
       const down = ctx.npcs.filter((n) => n.isDown).length;
       if (down === ctx.npcs.length) {
         d.phase = 'rescue';
-        setObjective('Free the girls');
+        setObjective('Free the girls', 'ACT III — EXTRACTION');
         ctx.events.emit('subtitle', { speaker: '—', text: '*the house is quiet now*', italic: true });
       } else if (ctx.girls.anyFreed) {
         d.phase = 'escort';

@@ -105,3 +105,164 @@ export function pickLine(pool, avoidRepeat = true) {
   lastLineKey = key;
   return key;
 }
+
+// ============================================================
+// ACT STRUCTURE — three-act thriller framing
+// ============================================================
+export const ACTS = {
+  I:   { title: 'ACT I — ARRIVAL',     objective: 'Open the back gate' },
+  II:  { title: 'ACT II — DISCOVERY',  objective: 'Search the house for evidence — then neutralise the captors' },
+  III: { title: 'ACT III — EXTRACTION', objective: 'Free the girls and get them to the van' },
+};
+
+// ============================================================
+// THE THREE CAPTIVES — distinct personalities, not objectives.
+// Priya (24, medical intern) — protective, clear-voiced, steadies the others.
+// Ananya (19, engineering student) — anxious, talks fast when scared, youngest.
+// Kavya (22, law student) — guarded, observant; she recognised one captor.
+// ============================================================
+export const GIRL_LINES = {
+  priya: {
+    name: 'PRIYA',
+    idle: [
+      { text: 'They took our phones. All of them.' },
+      { text: 'Ananya, breathe. In and out. Like I showed you.' },
+      { text: 'The big one keeps asking who we told. We told no one.' },
+    ],
+    scared: [
+      { text: 'Get down! Stay behind me — no, both of you, quiet!' },
+      { text: 'They are coming. They are coming, do not make a sound.' },
+    ],
+    freed: [
+      { text: 'You came. God, you actually came.', voice: 'g1_free' },
+      { text: 'Kavya is hurt — she cannot walk fast. Please.' },
+    ],
+    escort: [
+      { text: 'We are with you. Lead on.' },
+      { text: 'Ananya, hold my hand. Do not look back.' },
+    ],
+    safe: [
+      { text: 'My family. Do they know where we are?' },
+      { text: 'Thank you. I will remember your face forever.' },
+    ],
+  },
+  ananya: {
+    name: 'ANANYA',
+    idle: [
+      { text: 'Did you hear that? That was the gate. Someone is here.' },
+      { text: 'I want to go home. I just want to go home.', voice: 'g2_home' },
+      { text: 'They said nobody is looking for us. That is not true, right?' },
+    ],
+    scared: [
+      { text: 'Shh! They will hear us!', voice: 'g2_shh' },
+      { text: 'Please do not leave us here. Please.', voice: 'g2_name' },
+    ],
+    freed: [
+      { text: 'Is it over? Tell me it is over!', voice: 'g2_free' },
+      { text: 'I knew someone would come. I knew it.' },
+    ],
+    escort: [
+      { text: 'Are we there yet? Are we safe yet?' },
+      { text: 'The rain — I cannot see. Stay close to me, please.' },
+    ],
+    safe: [
+      { text: 'My mother must be sick with worry.' },
+      { text: 'I am never sleeping with the window open again.' },
+    ],
+  },
+  kavya: {
+    name: 'KAVYA',
+    idle: [
+      { text: 'The smaller one. The one they call Salim. I know him.' },
+      { text: 'He is from my town. He kept saying he did not know me. He lied.' },
+      { text: 'They are moving us tomorrow. Tonight is the only night.' },
+    ],
+    scared: [
+      { text: 'Do not open the door. Do not let them see you.' },
+      { text: 'They have a buyer. Someone pays them for this.' },
+    ],
+    freed: [
+      { text: 'Listen to me. The manifest. On the table downstairs. Take it.' },
+      { text: 'I can walk. I can walk. Go, help the others first.' },
+    ],
+    escort: [
+      { text: 'This is the road they drove us in on. I remember the turns.' },
+      { text: 'If we get out — I am testifying. All of it.' },
+    ],
+    safe: [
+      { text: 'You should know their names. Both of them. I do.' },
+      { text: 'It is not over for me. But tonight, we won.' },
+    ],
+  },
+};
+
+// ============================================================
+// ENVIRONMENTAL STORYTELLING — evidence the player discovers.
+// ============================================================
+export const INTEL_ITEMS = [
+  {
+    id: 'manifest', title: 'SHIPPING MANIFEST', kind: 'paper', pos: [6.1, 0.94, -2.4],
+    text: 'A cargo manifest for a coastal freight route. Three "packages" listed for transfer at dawn. The buyer is only initials: "R.K.". The drop point is circled in red pen.',
+  },
+  {
+    id: 'letter', title: 'AN UNSENT LETTER', kind: 'paper', pos: [-9.5, 0.13, 0.4],
+    text: '"Amma, I am sorry I left without telling you about the internship. A boy from home is here — he says he does not know me, but I see that he does. If something happens, his name is—" The rest is torn away.',
+  },
+  {
+    id: 'photo', title: 'TORN PHOTOGRAPH', kind: 'photo', pos: [-4.1, 3.55, -3.3],
+    text: 'Three girls laughing under a college festival banner — Priya, Ananya, Kavya. The photo is torn along a fourth figure who has been cut out with a knife.',
+  },
+  {
+    id: 'recorder', title: 'VOICE RECORDER', kind: 'box', pos: [-7.2, 10.36, -0.6],
+    text: 'A cheap recorder, still warm. A voice: "The buyer wants three, not two. Find out which one is Kavya — he says she is not to be damaged." The battery light dies.',
+  },
+];
+
+// ============================================================
+// MEANINGFUL CHOICE — affects trust, not the outcome arbitrarily.
+// ============================================================
+export const CHOICES = {
+  firstContact: {
+    prompt: 'The three of them are shaking. How do you speak to them?',
+    options: [
+      { id: 'calm', label: '"You are safe now. I am getting you all out."', trust: 0.12, line: 'choice_calm' },
+      { id: 'firm', label: '"Stay silent and stay close. We move now."', trust: 0.0, line: 'choice_firm' },
+    ],
+  },
+};
+
+// ============================================================
+// ENDINGS — variations driven by player decisions, trust, outcomes.
+// ghost: never detected, all saved       clean: all saved, high trust
+// rough: all saved, low trust / blood    lost: someone left behind
+// ============================================================
+export const ENDINGS = {
+  ghost: {
+    title: 'GHOST',
+    lines: [
+      { speaker: 'NARRATOR', text: 'Not a shot fired in anger. The guards never knew your name. By dawn the compound stands empty, and the storm washes the prints away.' },
+      { speaker: 'PRIYA', text: 'It is like you were never even there. Except that we are.' },
+    ],
+  },
+  clean: {
+    title: 'CLEAN EXTRACTION',
+    lines: [
+      { speaker: 'NARRATOR', text: 'Three lives carried out of the dark. They will wake tomorrow in a world that still has questions — but they will wake.' },
+      { speaker: 'KAVYA', text: 'You kept every promise you made in that house.' },
+    ],
+  },
+  rough: {
+    title: 'ROUGH JUSTICE',
+    lines: [
+      { speaker: 'NARRATOR', text: 'Blood on the floor, thunder over the roof — but everyone who deserved to walk out, walked out. Not every night is clean.' },
+      { speaker: 'ANANYA', text: 'I am glad it is over. I am not glad about how.' },
+    ],
+  },
+  lost: {
+    title: 'THE LONG NIGHT',
+    lines: [
+      { speaker: 'NARRATOR', text: 'Not everyone came home tonight. The storm does not care who deserves better. You carry what is left.' },
+      { speaker: 'PRIYA', text: 'We remember the ones who did not make the van. Every day.' },
+    ],
+  },
+};
