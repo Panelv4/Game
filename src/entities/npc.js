@@ -57,17 +57,22 @@ export function createNPC(ctx, cfg) {
     flinch: 0,          // hit-stun timer
     strafeDir: Math.random() < 0.5 ? 1 : -1,
     bodyTarget: null,   // position of a downed ally to investigate
+    visionAcc: Math.random() * 0.1, // staggered 10 Hz vision ticks
   };
 
   const patrol = cfg.patrol ?? [cfg.start.clone()];
   const eyePos = new THREE.Vector3();
   const chestPos = new THREE.Vector3();
+  const _vToPlayer = new THREE.Vector3();
+  const _vNorm = new THREE.Vector3();
+  const _fwd = new THREE.Vector3();
 
   function eye() { return eyePos.set(group.position.x, group.position.y + 1.62, group.position.z); }
   function chest() { return chestPos.set(group.position.x, group.position.y + 1.25, group.position.z); }
+  // scratch vector — callers must consume immediately, never store
   function forwardVec() {
     const y = group.rotation.y;
-    return new THREE.Vector3(-Math.sin(y), 0, -Math.cos(y)).normalize();
+    return _fwd.set(-Math.sin(y), 0, -Math.cos(y)).normalize();
   }
 
   function moveToward(target, speed, dt) {
@@ -219,7 +224,7 @@ export function createNPC(ctx, cfg) {
   ctx.events.on('noise', onNoise);
 
   function isFacingAwayFrom(pos) {
-    return forwardVec().dot(new THREE.Vector3().copy(pos).sub(group.position).normalize()) < -0.1;
+    return forwardVec().dot(_vNorm.copy(pos).sub(group.position).normalize()) < -0.1;
   }
 
   // ---- per-frame ----
@@ -243,22 +248,27 @@ export function createNPC(ctx, cfg) {
     }
     if (npc.rage > 0) npc.rage -= dt;
 
-    // -------- vision --------
-    const player = ctx.player;
-    if (player && !player.dead && !ctx.cinematics?.active && npc.flinch <= 0) {
-      const toPlayer = new THREE.Vector3().copy(player.position).sub(group.position);
-      const dist = toPlayer.length();
-      const angle = forwardVec().angleTo(toPlayer.clone().normalize());
-      let range = 17;
-      if (player.flashlightOn) range += 7;
-      if (player.isCrouching) range *= 0.62;
-      if (player.speed > 4) range += 2.5;
-      const sees = dist < range && angle < 0.62 &&
-        Math.abs(toPlayer.y) < 2.6 &&
-        hasLineOfSight(eye(), player.eyePosition(), ctx.world.occluders);
-      if (sees) {
-        const closeness = clamp(1 - dist / range, 0.15, 1);
-        addAlert(closeness * (dist < 9 ? 62 : 30) * dt * 2.6, player.position);
+    // -------- vision (10 Hz staggered — the LOS raycast is the hot cost) --------
+    npc.visionAcc = (npc.visionAcc || 0) + dt;
+    if (npc.visionAcc >= 0.1) {
+      const vdt = npc.visionAcc;
+      npc.visionAcc = 0;
+      const player = ctx.player;
+      if (player && !player.dead && !ctx.cinematics?.active && npc.flinch <= 0) {
+        const toPlayer = _vToPlayer.copy(player.position).sub(group.position);
+        const dist = toPlayer.length();
+        const angle = forwardVec().angleTo(_vNorm.copy(toPlayer).normalize());
+        let range = 17;
+        if (player.flashlightOn) range += 7;
+        if (player.isCrouching) range *= 0.62;
+        if (player.speed > 4) range += 2.5;
+        const sees = dist < range && angle < 0.62 &&
+          Math.abs(toPlayer.y) < 2.6 &&
+          hasLineOfSight(eye(), player.eyePosition(), ctx.world.occluders);
+        if (sees) {
+          const closeness = clamp(1 - dist / range, 0.15, 1);
+          addAlert(closeness * (dist < 9 ? 62 : 30) * vdt * 2.6, player.position);
+        }
       }
     }
 

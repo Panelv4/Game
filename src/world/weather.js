@@ -13,8 +13,9 @@ export function createWeather(ctx) {
   };
   ctx.wind = wind;
 
-  // ---- rain ----
-  const rainCount = ctx.settings.quality === 'high' ? 3200 : ctx.settings.quality === 'medium' ? 2000 : 1100;
+  // ---- rain ---- (count follows the active quality profile; drawRange trims it live)
+  const rainCount = 2200;
+  ctx.rainMax = rainCount;
   const rainGeo = new THREE.BufferGeometry();
   const rPos = new Float32Array(rainCount * 3);
   const rVel = new Float32Array(rainCount);
@@ -26,6 +27,7 @@ export function createWeather(ctx) {
     rVel[i] = randRange(20, 30);
   }
   rainGeo.setAttribute('position', new THREE.BufferAttribute(rPos, 3));
+  rainGeo.setDrawRange(0, 1400); // profile-driven; perf.js adjusts live
   const rain = new THREE.Points(rainGeo, new THREE.PointsMaterial({
     map: rainStreakTexture(),
     size: 0.5,
@@ -36,6 +38,7 @@ export function createWeather(ctx) {
   }));
   rain.frustumCulled = false;
   scene.add(rain);
+  ctx.rainGeo = rainGeo; // perf.js trims drawRange per quality profile
 
   // ---- ground mist banks ----
   const mistTex = mistTexture();
@@ -57,7 +60,7 @@ export function createWeather(ctx) {
   }
 
   // ---- flying debris / leaves ----
-  const debrisCount = ctx.settings.quality === 'low' ? 40 : 90;
+  const debrisCount = 90;
   const debrisGeo = new THREE.BufferGeometry();
   const dPos = new Float32Array(debrisCount * 3);
   const dRot = new Float32Array(debrisCount);
@@ -76,7 +79,11 @@ export function createWeather(ctx) {
   debris.frustumCulled = false;
   scene.add(debris);
 
+  let frameToggle = 0;
   function update(dt, elapsed, camera) {
+    frameToggle ^= 1;
+    // on the low profile the rain field updates at half rate (imperceptible for streaks)
+    const skipRain = ctx.qName === 'low' && frameToggle === 1;
     // wind gust field
     wind.strength = 0.62
       + 0.3 * Math.sin(elapsed * 0.13 + 1.2)
@@ -92,7 +99,7 @@ export function createWeather(ctx) {
     // rain follows camera
     const cx = camera.position.x, cz = camera.position.z;
     const arr = rain.geometry.attributes.position.array;
-    for (let i = 0; i < rainCount; i++) {
+    if (!skipRain) for (let i = 0; i < rainCount; i++) {
       let x = arr[i * 3], y = arr[i * 3 + 1], z = arr[i * 3 + 2];
       y -= rVel[i] * dt;
       x += wind.dir.x * gust * 9 * dt;
@@ -109,7 +116,7 @@ export function createWeather(ctx) {
       if (z > cz + RAIN_BOX.z) z -= RAIN_BOX.z * 2;
       arr[i * 3] = x; arr[i * 3 + 1] = y; arr[i * 3 + 2] = z;
     }
-    rain.geometry.attributes.position.needsUpdate = true;
+    if (!skipRain) rain.geometry.attributes.position.needsUpdate = true;
 
     // mist drift
     for (const m of mists) {

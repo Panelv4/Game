@@ -1,9 +1,10 @@
 // Compound exterior: perimeter wall, interactive back gate, yard, props, van, storm trees.
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { randRange, damp } from '../core/utils.js';
 import {
   grassTexture, concreteTexture, asphaltTexture, metalTexture, woodTexture,
-  brickTexture, radialGlowTexture, normalFromTexture,
+  brickTexture, radialGlowTexture, normalFromTexture, roughnessTexture,
 } from './textures.js';
 
 const R = 32; // half-size of the compound
@@ -21,8 +22,13 @@ export function createExterior(ctx) {
       m.normalMap = normalFromTexture(map, opts.normalStrength ?? 0.85);
       m.normalScale.set(0.8, 0.8);
     }
+    if (opts.roughnessMap) m.roughnessMap = opts.roughnessMap;
     return m;
   }
+
+  // shared roughness variation (white = rough) — breaks up uniform specular
+  const roughCoarse = roughnessTexture(5, 0.62, 1.0, 3.1, 7.7);
+  const roughFine = roughnessTexture(9, 0.45, 1.0, 11.3, 2.9);
 
   const grassMap = grassTexture(30);
   const asphaltMap = asphaltTexture(9);
@@ -31,10 +37,10 @@ export function createExterior(ctx) {
   const metalMap = metalTexture();
   const woodMap = woodTexture(1, '#5a4630');
 
-  const grassMat = pbr(grassMap, { roughness: 1, normalStrength: 1.15 });
-  const asphaltMat = pbr(asphaltMap, { roughness: 0.62, metalness: 0.12, normalStrength: 0.5 }); // wet road
-  const concreteMat = pbr(concreteMap, { roughness: 0.86 });
-  const wallMat = pbr(brickMap, { roughness: 0.95, normalStrength: 1.1 });
+  const grassMat = pbr(grassMap, { roughness: 1, normalStrength: 1.15, roughnessMap: roughCoarse });
+  const asphaltMat = pbr(asphaltMap, { roughness: 0.62, metalness: 0.12, normalStrength: 0.5, roughnessMap: roughFine }); // wet road
+  const concreteMat = pbr(concreteMap, { roughness: 0.86, roughnessMap: roughCoarse });
+  const wallMat = pbr(brickMap, { roughness: 0.95, normalStrength: 1.1, roughnessMap: roughCoarse });
   const metalMat = new THREE.MeshStandardMaterial({ map: metalMap, roughness: 0.5, metalness: 0.78 });
   const darkMetalMat = new THREE.MeshStandardMaterial({ map: metalTexture('#171b21'), roughness: 0.56, metalness: 0.72 });
   const woodMat = pbr(woodMap, { roughness: 0.85 });
@@ -71,14 +77,23 @@ export function createExterior(ctx) {
   // north wall with the BACK GATE gap (x -3.2..3.2)
   wallRun(-17.6, -R, 28.8, 0.6);
   wallRun(17.6, -R, 28.8, 0.6);
-  // fence spikes (visual)
-  for (let i = -R + 1; i <= R - 1; i += 1.6) {
-    if (Math.abs(i) < 4.2) continue;
-    for (const [x, z] of [[i, -R], [i, R], [-R, i], [R, i]]) {
-      const spike = new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.38, 5), darkMetalMat);
-      spike.position.set(x, 2.55, z);
-      scene.add(spike);
+  // fence spikes (visual) — one InstancedMesh instead of ~150 individual draw calls
+  {
+    const spikePositions = [];
+    for (let i = -R + 1; i <= R - 1; i += 1.6) {
+      if (Math.abs(i) < 4.2) continue;
+      for (const [x, z] of [[i, -R], [i, R], [-R, i], [R, i]]) spikePositions.push([x, z]);
     }
+    const spikes = new THREE.InstancedMesh(new THREE.ConeGeometry(0.05, 0.38, 5), darkMetalMat, spikePositions.length);
+    const dummy = new THREE.Object3D();
+    spikePositions.forEach(([x, z], i) => {
+      dummy.position.set(x, 2.55, z);
+      dummy.updateMatrix();
+      spikes.setMatrixAt(i, dummy.matrix);
+    });
+    spikes.instanceMatrix.needsUpdate = true;
+    spikes.frustumCulled = false;
+    scene.add(spikes);
   }
 
   // ---- back gate (interactive) ----
@@ -140,27 +155,39 @@ export function createExterior(ctx) {
   }
   lamp(-5.2, 17); lamp(5.2, -17.5); lamp(-13, -2); lamp(13, 7);
 
-  // ---- trees & bushes ----
+  // ---- trees & bushes ---- (crowns merged per tree: 4 icosahedra → 1 draw call)
   const trees = [];
   const barkMat = new THREE.MeshStandardMaterial({ color: 0x201812, roughness: 1 });
-  const leafMats = [
-    new THREE.MeshStandardMaterial({ color: 0x14261a, roughness: 1, flatShading: true }),
-    new THREE.MeshStandardMaterial({ color: 0x1a3222, roughness: 1, flatShading: true }),
-    new THREE.MeshStandardMaterial({ color: 0x10201a, roughness: 1, flatShading: true }),
-  ];
+  const LEAF_COLORS = [0x14261a, 0x1a3222, 0x10201a];
+  const leafMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true });
+  function coloredGeom(geom, colorHex) {
+    const n = geom.attributes.position.count;
+    const col = new Float32Array(n * 3);
+    const c = new THREE.Color(colorHex);
+    for (let i = 0; i < n; i++) { col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; }
+    geom.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    return geom;
+  }
   function makeTree(x, z, s = 1) {
     const g = new THREE.Group();
     const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.17 * s, 0.3 * s, 3.6 * s, 8), barkMat);
     trunk.position.y = 1.8 * s;
     trunk.castShadow = true;
     g.add(trunk);
+    const crownGeos = [];
     for (let i = 0; i < 4; i++) {
-      const crown = new THREE.Mesh(new THREE.IcosahedronGeometry((1.55 - i * 0.22) * s, 1), leafMats[i % 3]);
-      crown.position.set(randRange(-0.35, 0.35) * s, (3.3 + i * 0.95) * s, randRange(-0.35, 0.35) * s);
-      crown.scale.y = 1.12;
-      crown.castShadow = true;
-      g.add(crown);
+      const geo = new THREE.IcosahedronGeometry((1.55 - i * 0.22) * s, 1);
+      const m4 = new THREE.Matrix4().compose(
+        new THREE.Vector3(randRange(-0.35, 0.35) * s, (3.3 + i * 0.95) * s, randRange(-0.35, 0.35) * s),
+        new THREE.Quaternion(),
+        new THREE.Vector3(1, 1.12, 1)
+      );
+      geo.applyMatrix4(m4);
+      crownGeos.push(coloredGeom(geo, LEAF_COLORS[i % 3]));
     }
+    const crowns = new THREE.Mesh(mergeGeometries(crownGeos), leafMat);
+    crowns.castShadow = true;
+    g.add(crowns);
     g.position.set(x, 0, z);
     scene.add(g);
     ctx.world.colliders.push(new THREE.Box3(new THREE.Vector3(x - 0.34 * s, 0, z - 0.34 * s), new THREE.Vector3(x + 0.34 * s, 3 * s, z + 0.34 * s)));
@@ -174,12 +201,66 @@ export function createExterior(ctx) {
   ];
   for (const [x, z] of treeSpots) makeTree(x, z, randRange(0.9, 1.55));
   for (const [x, z, s] of [[-7, 12, 1.4], [8, 10, 1.7], [-12, -20, 1.9], [15, 18, 1.5], [-18, 14, 1.6]]) {
-    const bush = new THREE.Mesh(new THREE.IcosahedronGeometry(s, 1), leafMats[1]);
+    const bush = new THREE.Mesh(coloredGeom(new THREE.IcosahedronGeometry(s, 1), LEAF_COLORS[1]), leafMat);
     bush.position.set(x, s * 0.45, z);
     bush.scale.y = 0.62;
     bush.castShadow = true; bush.receiveShadow = true;
     scene.add(bush);
     ctx.world.colliders.push(new THREE.Box3(new THREE.Vector3(x - s, 0, z - s), new THREE.Vector3(x + s, s, z + s)));
+  }
+
+  // ---- instanced grass tufts (density + per-tuft colour variation + wind sway) ----
+  {
+    const MAX_TUFTS = 420;
+    const tuftGeo = new THREE.PlaneGeometry(0.55, 0.5);
+    tuftGeo.translate(0, 0.25, 0);
+    // two crossed blades per tuft, merged
+    const tuft2 = tuftGeo.clone();
+    tuft2.rotateY(Math.PI / 2);
+    const bladeGeo = mergeGeometries([tuftGeo, tuft2]);
+    const tuftUniforms = { uTime: { value: 0 } };
+    const tuftMat = new THREE.MeshStandardMaterial({
+      color: 0x2e4426, roughness: 1, side: THREE.DoubleSide, alphaTest: 0.1,
+    });
+    tuftMat.onBeforeCompile = (shader) => {
+      shader.uniforms.uTime = tuftUniforms.uTime;
+      shader.vertexShader = shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        #ifdef USE_INSTANCING
+          float sway = sin(uTime * 1.5 + instanceMatrix[3][0] * 0.9 + instanceMatrix[3][2] * 0.7) * 0.085;
+          transformed.x += sway * position.y;
+          transformed.z += sway * 0.55 * position.y;
+        #endif`
+      );
+    };
+    const tufts = new THREE.InstancedMesh(bladeGeo, tuftMat, MAX_TUFTS);
+    const dummy = new THREE.Object3D();
+    const col = new THREE.Color();
+    let placed = 0;
+    for (let i = 0; i < MAX_TUFTS * 2 && placed < MAX_TUFTS; i++) {
+      const x = randRange(-30, 30), z = randRange(-30, 30);
+      if (Math.abs(x) < 12.2 && z > -9.2 && z < 7.2) continue; // keep house footprint clear
+      if (Math.abs(x) < 3.6 && z > -32 && z < 30) continue;    // keep paths/road clear
+      dummy.position.set(x, 0, z);
+      dummy.rotation.y = Math.random() * Math.PI;
+      const s = randRange(0.65, 1.5);
+      dummy.scale.set(s, randRange(0.8, 1.45), s);
+      dummy.updateMatrix();
+      tufts.setMatrixAt(placed, dummy.matrix);
+      col.setHSL(0.26 + Math.random() * 0.06, 0.34 + Math.random() * 0.18, 0.13 + Math.random() * 0.09);
+      tufts.setColorAt(placed, col);
+      placed++;
+    }
+    tufts.count = placed;
+    tufts.instanceMatrix.needsUpdate = true;
+    if (tufts.instanceColor) tufts.instanceColor.needsUpdate = true;
+    tufts.castShadow = false;
+    tufts.receiveShadow = true;
+    tufts.frustumCulled = false;
+    scene.add(tufts);
+    ctx.grassMesh = tufts; // perf.js trims count per quality profile
+    ctx.grassUniforms = tuftUniforms;
   }
 
   // ---- props: crates, barrels, generator ----
@@ -263,6 +344,7 @@ export function createExterior(ctx) {
       const f = 1 + Math.sin(elapsed * 13 + l.phase) * 0.03 + (Math.random() < 0.006 ? -0.5 : 0);
       l.light.intensity = damp(l.light.intensity, l.base * f, 18, dt);
     }
+    if (ctx.grassUniforms) ctx.grassUniforms.uTime.value = elapsed;
   }
 
   return {

@@ -333,3 +333,33 @@ export function grainDataURL() {
   ctx.putImageData(img, 0, 0);
   return c.toDataURL();
 }
+
+// Grayscale roughness variation map (white = rough, dark = smooth).
+// Multi-octave value noise; cheap but breaks up uniform specular response.
+export function roughnessTexture(scale = 3, lo = 0.55, hi = 1, seedX = 0, seedY = 0) {
+  const size = 256;
+  const c = canvas(size);
+  const ctx = c.getContext('2d');
+  const img = ctx.createImageData(size, size);
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      let v = 0, amp = 1, tot = 0;
+      for (let o = 0; o < 3; o++) {
+        const fx = ((x / size) * scale * (1 << o) + seedX) * Math.PI * 2;
+        const fy = ((y / size) * scale * (1 << o) + seedY) * Math.PI * 2;
+        v += (Math.sin(fx) * Math.cos(fy * 1.31) * 0.5 + 0.5) * amp;
+        tot += amp;
+        amp *= 0.55;
+      }
+      v /= tot;
+      const g = Math.round((lo + (hi - lo) * v) * 255);
+      const i = (y * size + x) * 4;
+      img.data[i] = img.data[i + 1] = img.data[i + 2] = g;
+      img.data[i + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  return t;
+}

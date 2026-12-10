@@ -4,7 +4,8 @@ import * as THREE from 'three';
 import { randRange, damp } from '../core/utils.js';
 import {
   plasterTexture, woodTexture, concreteTexture, brickTexture, metalTexture,
-  fabricTexture, curtainTexture, moonShaftTexture, normalFromTexture,
+  fabricTexture, curtainTexture, moonShaftTexture, normalFromTexture, roughnessTexture,
+  radialGlowTexture,
 } from './textures.js';
 
 const FLOOR_H = 3.4;          // floor-to-floor
@@ -25,6 +26,7 @@ function pbr(map, opts = {}) {
     m.normalMap = normalFromTexture(map, opts.normalStrength ?? 0.8);
     m.normalScale.set(0.75, 0.75);
   }
+  if (opts.roughnessMap) m.roughnessMap = opts.roughnessMap;
   return m;
 }
 
@@ -38,13 +40,15 @@ export function createBuilding(ctx) {
   const concreteMap = concreteTexture(4);
   const woodMap = woodTexture(6);
   const metalMap = metalTexture();
+  const roughCoarse = roughnessTexture(5, 0.6, 1.0, 1.7, 5.3);
+  const roughFine = roughnessTexture(10, 0.5, 1.0, 6.2, 9.1);
 
-  const brickMat = pbr(brickMap, { roughness: 0.94, normalStrength: 1.1 });
-  const plasterMat = pbr(plasterMap, { roughness: 0.92 });
-  const plasterInMat = pbr(plasterInMap, { roughness: 0.9 });
-  const floorMat = pbr(woodMap, { roughness: 0.78, normalStrength: 0.55 });
-  const stairMat = pbr(concreteTexture(3, '#4a4f56'), { roughness: 0.88, normalStrength: 0.9 });
-  const roofMat = pbr(concreteTexture(5, '#2c3138'), { roughness: 0.95, normalStrength: 1.1 });
+  const brickMat = pbr(brickMap, { roughness: 0.94, normalStrength: 1.1, roughnessMap: roughCoarse });
+  const plasterMat = pbr(plasterMap, { roughness: 0.92, roughnessMap: roughFine });
+  const plasterInMat = pbr(plasterInMap, { roughness: 0.9, roughnessMap: roughFine });
+  const floorMat = pbr(woodMap, { roughness: 0.78, normalStrength: 0.55, roughnessMap: roughFine });
+  const stairMat = pbr(concreteTexture(3, '#4a4f56'), { roughness: 0.88, normalStrength: 0.9, roughnessMap: roughCoarse });
+  const roofMat = pbr(concreteTexture(5, '#2c3138'), { roughness: 0.95, normalStrength: 1.1, roughnessMap: roughCoarse });
   const metalMat = new THREE.MeshStandardMaterial({ map: metalMap, roughness: 0.5, metalness: 0.78 });
   const darkMetalMat = new THREE.MeshStandardMaterial({ map: metalTexture('#171b21'), roughness: 0.56, metalness: 0.72 });
   const glassMat = new THREE.MeshStandardMaterial({
@@ -168,6 +172,58 @@ export function createBuilding(ctx) {
     B.addBox(X1, y, 3.2, T, 1.0, 1.9, brickMat);
     B.addBox(X1, y + 2.35, 3.2, T, h - 2.35, 1.9, brickMat);
     B.addBox(X1, y, 5.2, T, h, 1.6, brickMat);
+  }
+
+  // ---- window illumination: warm interior light visible through the glass ----
+  // One InstancedMesh for all 24 windows; per-window brightness variation
+  // (a few dark rooms tell their own story). No extra lights: emissive panels only.
+  const glowMat = new THREE.MeshBasicMaterial({
+    color: 0xffc07a, transparent: true, opacity: 0.42, depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  {
+    const winSpots = [];
+    for (let f = 0; f < 3; f++) {
+      const y = f * FLOOR_H + 1.675;
+      winSpots.push([-4.6, Z1, y, true], [f === 0 ? 4.7 : 4.6, Z1, y, true]);
+      winSpots.push([-4.6, Z0, y, true], [4.6, Z0, y, true]);
+      winSpots.push([X0, -2.5, y, false], [X0, 3.2, y, false]);
+      winSpots.push([X1, -2.5, y, false], [X1, 3.2, y, false]);
+    }
+    const glow = new THREE.InstancedMesh(new THREE.PlaneGeometry(1.72, 1.22), glowMat, winSpots.length);
+    const dummy = new THREE.Object3D();
+    const col = new THREE.Color();
+    winSpots.forEach(([x, z, y, alongX], i) => {
+      dummy.position.set(x, y, z);
+      dummy.rotation.set(0, alongX ? 0 : Math.PI / 2, 0);
+      dummy.updateMatrix();
+      glow.setMatrixAt(i, dummy.matrix);
+      // brightness story: mostly lit, some dim, a couple dark
+      const r = Math.random();
+      const b = r < 0.12 ? 0.06 : r < 0.3 ? 0.45 : 0.85 + Math.random() * 0.35;
+      col.setRGB(b, b * 0.82, b * 0.58);
+      glow.setColorAt(i, col);
+    });
+    glow.instanceMatrix.needsUpdate = true;
+    if (glow.instanceColor) glow.instanceColor.needsUpdate = true;
+    glow.frustumCulled = false;
+    scene.add(glow);
+  }
+
+  // ---- entrance lamp (emissive fixture + glow sprite; no extra dynamic light) ----
+  {
+    const fixture = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.12, 0.2), new THREE.MeshStandardMaterial({
+      color: 0x2c3138, emissive: 0xffc07a, emissiveIntensity: 1.6, roughness: 0.5, metalness: 0.6,
+    }));
+    fixture.position.set(0, 2.78, Z1 + 0.32);
+    scene.add(fixture);
+    const glowSprite = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: radialGlowTexture('rgba(255,186,112,0.55)', 'rgba(255,186,112,0)'),
+      transparent: true, opacity: 0.5, depthWrite: false, blending: THREE.AdditiveBlending,
+    }));
+    glowSprite.position.set(0, 2.72, Z1 + 0.5);
+    glowSprite.scale.setScalar(3.4);
+    scene.add(glowSprite);
   }
 
   // interior partitions — each floor: west room / east side, with doorways
@@ -407,6 +463,8 @@ export function createBuilding(ctx) {
   const tvState = { next: randRange(4, 10) };
 
   function update(dt, elapsed) {
+    // gentle interior-glow breathing (single material — free)
+    glowMat.opacity = 0.4 + 0.045 * Math.sin(elapsed * 2.1) + 0.02 * Math.sin(elapsed * 7.3);
     for (const b of lights) {
       const dip = Math.random() < 0.004 ? randRange(0.25, 0.6) : 1;
       const f = 1 + Math.sin(elapsed * 17 + b.phase) * b.flickerAmt;
