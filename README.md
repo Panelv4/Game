@@ -67,6 +67,21 @@ Speaking loudly near the girls also panics them and raises their noise level.
 
 ## Building the Android app
 
+### Download the prebuilt APK (GitHub Actions)
+
+Every push to `main` or `arena/**` builds the APK automatically
+(`.github/workflows/android.yml`). To grab it:
+
+1. Open the repo → **Actions** tab → latest green run of **Android APK**
+2. Scroll to **Artifacts** → download **`NIGHTFALL-android-apk`**
+3. Inside the zip: `NIGHTFALL-SilentExtraction-v1.0-release.apk` (signed, install
+   this) and `…-debug.apk`
+
+Install on device: allow *install from unknown sources*, open the APK, grant the
+microphone permission. Done.
+
+### Build it yourself
+
 The repo ships with a ready native Android project (Kotlin/Java host activity,
 Capacitor WebView running the WebGL game, immersive landscape fullscreen, microphone
 permission, keep-screen-on).
