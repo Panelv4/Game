@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#05070d" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>NIGHTFALL — Silent Extraction</title>
+  <link rel="stylesheet" href="/src/style.css" />
+</head>
+<body>
+  <div id="app">
+    <canvas id="game-canvas"></canvas>
+
+    <!-- film overlays -->
+    <div id="vignette"></div>
+    <div id="grain"></div>
+    <div id="alert-vignette"></div>
+    <div id="flash-overlay"></div>
+    <div id="letterbox-top" class="letterbox"></div>
+    <div id="letterbox-bottom" class="letterbox"></div>
+
+    <!-- HUD -->
+    <div id="hud" class="hidden">
+      <div id="objective-box">
+        <div class="label">OBJECTIVE</div>
+        <div id="objective-text">Infiltrate the compound</div>
+      </div>
+      <div id="compass"><span id="compass-text">N</span></div>
+      <div id="crosshair"><div class="ch-dot"></div></div>
+      <div id="hitmarker"></div>
+      <div id="interact-prompt" class="hidden"><span class="key">E</span><span id="interact-text">Interact</span></div>
+      <div id="subtitle-bar" class="hidden">
+        <div id="subtitle-speaker"></div>
+        <div id="subtitle-text"></div>
+      </div>
+      <div id="noise-pulse" class="hidden">NOISE</div>
+      <div id="bottom-left">
+        <div id="mic-indicator" title="Microphone">
+          <svg viewBox="0 0 24 24" width="15" height="15"><path fill="currentColor" d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg>
+          <span id="mic-level-bar"><span id="mic-level-fill"></span></span>
+          <span id="mic-state">MIC</span>
+        </div>
+        <div id="girls-meter">
+          <span class="label">GIRLS</span>
+          <span class="bar"><span id="girls-fill"></span></span>
+          <span id="girls-state">calm</span>
+        </div>
+      </div>
+      <div id="bottom-right">
+        <div id="stance-indicator">STANDING</div>
+        <div id="weapon-indicator"><span id="weapon-name">MK2 PISTOL</span><span id="ammo"><span id="ammo-mag">12</span><span class="sep">/</span><span id="ammo-reserve">24</span></span></div>
+      </div>
+      <div id="shush-button" class="hidden"><span class="key">Q</span> SHUSH THE GIRLS</div>
+    </div>
+
+    <!-- touch controls -->
+    <div id="touch-ui" class="hidden">
+      <div id="joystick-zone">
+        <div id="joystick-base"><div id="joystick-knob"></div></div>
+      </div>
+      <div id="look-zone"></div>
+      <button id="btn-fire" class="tbtn tbtn-fire">FIRE</button>
+      <button id="btn-interact" class="tbtn">USE</button>
+      <button id="btn-crouch" class="tbtn">CROUCH</button>
+      <button id="btn-sprint" class="tbtn">RUN</button>
+      <button id="btn-flashlight" class="tbtn">LIGHT</button>
+      <button id="btn-reload" class="tbtn">R</button>
+      <button id="btn-shush" class="tbtn tbtn-shush hidden">SHH</button>
+      <button id="btn-pause" class="tbtn tbtn-pause">II</button>
+    </div>
+
+    <!-- loading -->
+    <div id="loading-screen">
+      <div class="loading-inner">
+        <div class="loading-kicker">TACTICAL OPERATIONS</div>
+        <h1 class="game-title">NIGHTFALL</h1>
+        <div class="game-subtitle">SILENT EXTRACTION</div>
+        <div class="loading-bar"><div id="loading-fill"></div></div>
+        <div id="loading-text">Initialising…</div>
+      </div>
+    </div>
+
+    <!-- main menu -->
+    <div id="menu-screen" class="hidden">
+      <div class="menu-inner">
+        <div class="loading-kicker">TACTICAL OPERATIONS</div>
+        <h1 class="game-title">NIGHTFALL</h1>
+        <div class="game-subtitle">SILENT EXTRACTION</div>
+        <div class="menu-brief">
+          0200 HRS. A remote compound. Three girls are being held by an armed gang.
+          Two men guard the house. The storm is your cover — and their ears are sharper than you think.
+          Speak softly into your mic. Keep the girls quiet. Bring them home.
+        </div>
+        <div class="menu-buttons">
+          <button id="btn-start" class="menu-btn primary">BEGIN OPERATION</button>
+          <button id="btn-training" class="menu-btn">TRAINING / FREE LOOK</button>
+          <button id="btn-settings" class="menu-btn">SETTINGS</button>
+          <button id="btn-controls" class="menu-btn">CONTROLS</button>
+        </div>
+        <div class="menu-foot">Best experienced with headphones &amp; microphone · v1.0</div>
+      </div>
+    </div>
+
+    <!-- settings -->
+    <div id="settings-screen" class="hidden panel-screen">
+      <div class="panel">
+        <h2>SETTINGS</h2>
+        <div class="setting-row"><label>Master volume</label><input type="range" id="set-master" min="0" max="100" value="85"></div>
+        <div class="setting-row"><label>Effects</label><input type="range" id="set-sfx" min="0" max="100" value="90"></div>
+        <div class="setting-row"><label>Atmosphere</label><input type="range" id="set-amb" min="0" max="100" value="80"></div>
+        <div class="setting-row"><label>Voice</label><input type="range" id="set-voice" min="0" max="100" value="100"></div>
+        <div class="setting-row"><label>Mic sensitivity</label><input type="range" id="set-mic" min="0" max="100" value="55"></div>
+        <div class="setting-row"><label>Mouse / look sensitivity</label><input type="range" id="set-look" min="10" max="200" value="100"></div>
+        <div class="setting-row">
+          <label>Graphics quality</label>
+          <select id="set-quality"><option value="low">Low</option><option value="medium" selected>Medium</option><option value="high">High</option></select>
+        </div>
+        <div class="setting-row">
+          <label>Microphone</label>
+          <button id="btn-enable-mic" class="menu-btn small">ENABLE MIC</button>
+          <span id="mic-enable-state" class="hint">off</span>
+        </div>
+        <button class="menu-btn primary" id="btn-settings-back">BACK</button>
+      </div>
+    </div>
+
+    <!-- controls -->
+    <div id="controls-screen" class="hidden panel-screen">
+      <div class="panel">
+        <h2>CONTROLS</h2>
+        <div class="controls-grid">
+          <div><b>WASD / Left stick</b>Move</div>
+          <div><b>Mouse / Drag right side</b>Look</div>
+          <div><b>Shift / RUN</b>Sprint (loud)</div>
+          <div><b>Ctrl / CROUCH</b>Crouch (quiet)</div>
+          <div><b>Left click / FIRE</b>Shoot</div>
+          <div><b>F / USE</b>Interact · Takedown</div>
+          <div><b>R / R</b>Reload</div>
+          <div><b>L / LIGHT</b>Flashlight</div>
+          <div><b>Q / SHH</b>Shush the girls</div>
+          <div><b>Esc / II</b>Pause</div>
+          <div class="wide"><b>Microphone</b>Your real voice is heard by the game — speak loudly and the kidnappers will hear you. Whisper to stay undetected.</div>
+        </div>
+        <button class="menu-btn primary" id="btn-controls-back">BACK</button>
+      </div>
+    </div>
+
+    <!-- pause -->
+    <div id="pause-screen" class="hidden panel-screen">
+      <div class="panel">
+        <h2>PAUSED</h2>
+        <div class="menu-buttons">
+          <button class="menu-btn primary" id="btn-resume">RESUME</button>
+          <button class="menu-btn" id="btn-pause-settings">SETTINGS</button>
+          <button class="menu-btn" id="btn-restart">RESTART MISSION</button>
+          <button class="menu-btn" id="btn-quit">ABORT TO MENU</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- end screens -->
+    <div id="end-screen" class="hidden panel-screen">
+      <div class="panel">
+        <h2 id="end-title">MISSION COMPLETE</h2>
+        <div id="end-body"></div>
+        <div id="end-stats"></div>
+        <div class="menu-buttons">
+          <button class="menu-btn primary" id="btn-end-restart">RUN IT AGAIN</button>
+          <button class="menu-btn" id="btn-end-menu">MAIN MENU</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- intro story cards -->
+    <div id="story-screen" class="hidden">
+      <div id="story-text"></div>
+    </div>
+  </div>
+
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

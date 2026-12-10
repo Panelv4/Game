@@ -1,1 +1,132 @@
-# Game
+# NIGHTFALL — Silent Extraction
+
+A 3D stealth-action rescue game. Night. A storm. A remote compound where a gang is
+holding three girls. You are the agent sent to bring them home — quietly, if you can.
+
+**Play instantly:** `npm install && npm run dev` → open the printed URL.
+**Android APK:** see [Building the Android app](#building-the-android-app) below.
+
+---
+
+## The story
+
+> 0200 hours. A storm over the compound. Three girls are being held inside — Priya,
+> Ananya and Kavya — with two armed men watching them. The wind is your cover; inside
+> that house every sound matters. Get them out quietly. Or get them out alive. Your call.
+
+## Features
+
+- **3D night world** — moonlit compound with real-time dynamic shadows (moonlight,
+  flashlight, lightning), fog, rain, wind-driven debris and mist, flickering lamps and
+  a TV glow. Runs on medium settings on mobile-class GPUs.
+- **Stealth audio simulation** — footsteps (grass / wood / concrete) make real noise:
+  sprinting is loud, crouching is quiet, and the wind masks your steps *outside* only.
+  The guards hear gunshots, doors, takedowns and running.
+- **Microphone-driven NPCs** — the game listens through your actual microphone. Talk
+  normally and nearby guards get suspicious ("Someone is talking out there…"). Shout and
+  they come for you. Whisper and stay undetected. Calibrate sensitivity in Settings.
+- **Keep the girls quiet** — the captives whisper, panic and cry out. When they get too
+  loud the guards hear them: press **Q** (or the SHH button) to shush them before the
+  whole house comes down on you.
+- **Alert AI** — two kidnappers with patrol routes, vision cones, hearing, line of
+  sight, investigation behaviour and coordinated alerts. Takedown from behind, or
+  shoot it out with your pistol.
+- **Cinematic presentation** — letterboxed intro cinematic with voiceover narration,
+  lightning-synced scares, ambient horror vignettes, film grain, screen shake, dynamic
+  heartbeat tension audio and a full voice-acted cast.
+- **Touch + desktop controls** — virtual joystick & buttons on Android; WASD + mouse
+  (pointer lock) + keyboard on desktop.
+
+## Controls
+
+| Action | Keyboard | Touch |
+|---|---|---|
+| Move | WASD | Left virtual stick |
+| Look | Mouse | Drag right side |
+| Sprint (loud) | Shift | RUN button |
+| Crouch (quiet) | Ctrl / C | CROUCH button |
+| Shoot | Left click | FIRE button |
+| Interact / Takedown | F | USE button |
+| Reload | R | R button |
+| Flashlight | L | LIGHT button |
+| Shush the girls | Q | SHHH button |
+| Pause | Esc / P | II button |
+
+## The microphone
+
+The game asks for microphone access when the mission starts (or enable it in
+Settings). Your voice is analysed locally — nothing is recorded or sent anywhere.
+
+| You speak… | In-game effect |
+|---|---|
+| Silent / whispering | Nothing hears you |
+| Normal talking | Guards within ~13 m hear *something* |
+| Shouting | Guards within ~24 m come running |
+
+Speaking loudly near the girls also panics them and raises their noise level.
+
+## Building the Android app
+
+The repo ships with a ready native Android project (Kotlin/Java host activity,
+Capacitor WebView running the WebGL game, immersive landscape fullscreen, microphone
+permission, keep-screen-on).
+
+```bash
+npm install
+npm run android:sync        # builds the web game + copies it into android/
+npx cap open android        # opens Android Studio
+```
+
+In Android Studio: **Build → Build APK(s)**. Install `app-debug.apk` on the device.
+Requirements: Android Studio (Hedgehog+), JDK 17, Android SDK 34, min SDK 23.
+
+The native side (`android/app/src/main/java/.../MainActivity.java`) handles:
+- `RECORD_AUDIO` runtime permission (for the voice-hearing mechanic)
+- immersive sticky fullscreen + landscape lock
+- keep-screen-on for long night sessions
+
+## Project layout
+
+```
+├── index.html              UI shell: HUD, menus, touch controls
+├── src/
+│   ├── main.js             bootstrap + game loop
+│   ├── core/               engine: audio, input (kbd/touch), microphone, physics
+│   ├── world/              sky + lightning, weather, textures, exterior, interior
+│   ├── entities/           player controller, kidnapper AI, the girls, characters
+│   ├── game/               director (mission flow), cinematics, dialogue/voice script
+│   └── ui/                 HUD & menu DOM controller
+├── public/
+│   ├── audio/              procedurally synthesised SFX (tools/gen_audio.py)
+│   ├── voice/              generated voice-acting clips (one per line)
+│   ├── models/             Soldier.glb characters
+│   └── img/                key art
+├── tools/gen_audio.py      numpy/scipy SFX generator (wind, thunder, footsteps…)
+└── android/                native Android project (Capacitor)
+```
+
+### Regenerate sound effects
+
+```bash
+pip install numpy scipy
+npm run gen:audio
+```
+
+## Tech
+
+- **three.js** (WebGL) — PBR-ish materials with procedural canvas textures, PCF soft
+  shadow maps, ACES tone mapping, exponential fog, particle rain/mist/debris
+- **Web Audio API** — positional one-shots, ambient beds with indoor low-pass ducking,
+  heartbeat driven by tension, voice playback with ambience ducking
+- **getUserMedia + AnalyserNode** — calibrated RMS voice detection with whisper /
+  normal / shout tiers feeding the NPC hearing model
+- **Vite** for dev/build; **Capacitor 6** for the Android shell
+
+## Credits
+
+- Character model `Soldier.glb` — three.js examples (mrdoob/three.js), used under the
+  repository's example-model licensing.
+- All sound effects synthesised procedurally by `tools/gen_audio.py`.
+- Voice lines generated for this project.
+
+*Fictional scenario. No real people, places or events are depicted.*
