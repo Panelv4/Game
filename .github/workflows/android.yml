@@ -1,0 +1,93 @@
+name: Android APK
+
+on:
+  push:
+    branches: [main, 'arena/**']
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build-apk:
+    name: Build game APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      # ubuntu-latest ships with the Android SDK + accepted licenses (ANDROID_HOME).
+
+      - name: Install web dependencies
+        run: npm ci
+
+      - name: Build web game
+        run: npm run build
+
+      - name: Sync web build into Android project
+        run: npx cap sync android
+
+      - name: Generate release keystore
+        run: |
+          keytool -genkeypair -v \
+            -keystore nightfall-release.jks \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -alias nightfall \
+            -storepass "$KEYSTORE_PASS" -keypass "$KEYSTORE_PASS" \
+            -dname "CN=NIGHTFALL Silent Extraction, OU=Game, O=Panelv4, C=IN"
+          echo "NIGHTFALL_KEYSTORE_FILE=$GITHUB_WORKSPACE/nightfall-release.jks" >> "$GITHUB_ENV"
+          echo "NIGHTFALL_KEYSTORE_PASSWORD=$KEYSTORE_PASS" >> "$GITHUB_ENV"
+          echo "NIGHTFALL_KEY_ALIAS=nightfall" >> "$GITHUB_ENV"
+          echo "NIGHTFALL_KEY_PASSWORD=$KEYSTORE_PASS" >> "$GITHUB_ENV"
+        env:
+          KEYSTORE_PASS: nightfall-ci
+
+      - name: Build APKs (debug + release)
+        run: |
+          cd android
+          ./gradlew assembleDebug assembleRelease --no-daemon --stacktrace
+
+      - name: Collect APKs
+        run: |
+          mkdir -p dist-apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk \
+             "dist-apk/NIGHTFALL-SilentExtraction-v1.0-debug.apk"
+          cp android/app/build/outputs/apk/release/app-release.apk \
+             "dist-apk/NIGHTFALL-SilentExtraction-v1.0-release.apk"
+          ls -lh dist-apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: NIGHTFALL-android-apk
+          path: dist-apk/*.apk
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Build summary
+        run: |
+          {
+            echo "## 🎮 NIGHTFALL — Silent Extraction APK"
+            echo ""
+            echo "Artifacts (download from the *Artifacts* section of this run):"
+            echo ""
+            echo "| File | Notes |"
+            echo "|---|---|"
+            echo "| \`NIGHTFALL-SilentExtraction-v1.0-release.apk\` | signed release build — install this |"
+            echo "| \`NIGHTFALL-SilentExtraction-v1.0-debug.apk\` | debug-signed build |"
+            echo ""
+            echo "Install: download the APK on your Android device and open it (allow *install from unknown sources*)."
+          } >> "$GITHUB_STEP_SUMMARY"
