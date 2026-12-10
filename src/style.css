@@ -115,6 +115,10 @@ body { font-family: var(--disp); color: var(--text); user-select: none; -webkit-
   display: flex; flex-direction: column; gap: 8px; font-family: var(--mono); font-size: 10px; letter-spacing: 2px;
 }
 #mic-indicator { display: flex; align-items: center; gap: 8px; color: rgba(207, 214, 228, 0.8); }
+#health-meter { display: flex; align-items: center; gap: 8px; color: rgba(207, 214, 228, 0.8); }
+#health-meter .label { color: var(--amber-dim); }
+#health-meter .bar { width: 74px; height: 5px; background: rgba(255, 255, 255, 0.14); border-radius: 2px; overflow: hidden; }
+#health-fill { display: block; height: 100%; width: 100%; background: #4fd08a; transition: width 0.3s, background 0.3s; }
 #mic-indicator.active { color: var(--amber); }
 #mic-level-bar {
   width: 54px; height: 4px; background: rgba(255, 255, 255, 0.14); overflow: hidden; border-radius: 2px;

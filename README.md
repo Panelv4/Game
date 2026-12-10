@@ -10,29 +10,34 @@ holding three girls. You are the agent sent to bring them home — quietly, if y
 
 ## The story
 
-> 0200 hours. A storm over the compound. Three girls are being held inside — Priya,
-> Ananya and Kavya — with two armed men watching them. The wind is your cover; inside
-> that house every sound matters. Get them out quietly. Or get them out alive. Your call.
+> 0200 hours. A storm over a three-floor safehouse. Three girls — Priya, Ananya and
+> Kavya — are held on the ground floor while two armed men guard the house. You enter
+> from the back: over the fence, through the gate, up the fire escape to the terrace,
+> then down through the building. The wind is your cover; inside, every sound matters.
 
 ## Features
 
-- **3D night world** — moonlit compound with real-time dynamic shadows (moonlight,
-  flashlight, lightning), fog, rain, wind-driven debris and mist, flickering lamps and
-  a TV glow. Runs on medium settings on mobile-class GPUs.
+- **3D night world** — a full 3-floor safehouse with roof terrace, fire-escape stairs,
+  furnished rooms and a storm-lashed compound: real-time dynamic shadows (moonlight,
+  flashlight, lightning), bloom + film-grade post-processing, wet ground reflections,
+  cloud-lit sky, rain, wind-driven debris and flickering lamps.
+- **Vertical level** — enter from the back, open the gate, climb to the terrace and
+  work your way down floor by floor. Stairs are fully walkable.
 - **Stealth audio simulation** — footsteps (grass / wood / concrete) make real noise:
   sprinting is loud, crouching is quiet, and the wind masks your steps *outside* only.
   The guards hear gunshots, doors, takedowns and running.
 - **Microphone-driven NPCs** — the game listens through your actual microphone. Talk
   normally and nearby guards get suspicious ("Someone is talking out there…"). Shout and
   they come for you. Whisper and stay undetected. Calibrate sensitivity in Settings.
+- **Living NPCs** — patrol routes, vision cones, line of sight, investigation, strafing
+  combat, hit reactions and screams: shoot one kidnapper and the other *screams*,
+  swears revenge and hunts you down. The girls scream when the shooting starts.
 - **Keep the girls quiet** — the captives whisper, panic and cry out. When they get too
   loud the guards hear them: press **Q** (or the SHH button) to shush them before the
-  whole house comes down on you.
-- **Alert AI** — two kidnappers with patrol routes, vision cones, hearing, line of
-  sight, investigation behaviour and coordinated alerts. Takedown from behind, or
-  shoot it out with your pistol.
-- **Cinematic presentation** — letterboxed intro cinematic with voiceover narration,
-  lightning-synced scares, ambient horror vignettes, film grain, screen shake, dynamic
+  whole house comes down on you. Once freed, they walk and run alongside you — fully
+  animated.
+- **Cinematic presentation** — letterboxed voiceover intro, lightning-synced scares,
+  ambient horror vignettes, film grain + chromatic aberration, screen shake, dynamic
   heartbeat tension audio and a full voice-acted cast.
 - **Touch + desktop controls** — virtual joystick & buttons on Android; WASD + mouse
   (pointer lock) + keyboard on desktop.

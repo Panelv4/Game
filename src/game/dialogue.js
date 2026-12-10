@@ -40,6 +40,17 @@ export const LINES = {
   k2_voice: { speaker: 'k2', voice: 'k2_voice', text: 'Shut up and listen... there it is again.' },
   k2_alert: { speaker: 'k2', voice: 'k2_alert', text: 'Contact! Contact! He is in the compound!' },
 
+  // ---- reaction / combat ----
+  react_ally1: { speaker: 'k1', voice: 'react_ally1', text: 'No! They got him! They killed him!' },
+  react_ally2: { speaker: 'k2', voice: 'react_ally2', text: 'He is down! He is down! Sound the alarm!' },
+  react_body1: { speaker: 'k1', voice: 'react_body1', text: 'Who did this?! Come out and fight me!' },
+  react_body2: { speaker: 'k2', voice: 'react_body2', text: 'Whoever did this... he will pay. I swear it.' },
+  hurt1: { speaker: 'k1', voice: 'hurt1', text: 'Agh! I am hit!' },
+  hurt2: { speaker: 'k2', voice: 'hurt2', text: 'Agh! I am bleeding! You got me!' },
+  girl_scream: { speaker: 'g2', voice: 'girl_scream', text: 'Ah! Gunshots! Do not let them find us!' },
+  g2_shh: { speaker: 'g2', voice: 'g2_shh', text: 'Shh! They will hear us!' },
+  g2_name: { speaker: 'g2', voice: 'g2_name', text: 'Please do not leave us here. Please.' },
+  react_see: { speaker: 'k1', voice: 'react_see', text: 'There you are! Got you!' },
   // ---- girls ----
   g1_quiet: { speaker: 'g1', voice: 'g1_quiet', text: 'Please... we have to keep quiet.' },
   g1_hear: { speaker: 'g1', voice: 'g1_hear', text: 'Did you hear that? Someone is there. Someone came for us.' },
@@ -58,6 +69,9 @@ export const NPC_CHATTER = {
 export const NPC_HEAR_VOICE = { k1: ['k1_talk', 'k1_who'], k2: ['k2_voice', 'k2_off'] };
 export const NPC_HEAR_NOISE = { k1: ['k1_wind', 'k1_who'], k2: ['k2_off', 'k2_check'] };
 export const NPC_ALERT = { k1: ['k1_alert'], k2: ['k2_alert'] };
+export const NPC_REACT_ALLY = { k1: ['react_ally1'], k2: ['react_ally2'] };
+export const NPC_REACT_BODY = { k1: ['react_body1'], k2: ['react_body2'] };
+export const NPC_HURT = { k1: ['hurt1'], k2: ['hurt2'] };
 
 export const GIRL_WHISPERS = ['g1_quiet', 'g2_shh', 'g1_hear', 'g3_murmur'];
 export const GIRL_LOUD = ['g2_scared', 'g2_name'];

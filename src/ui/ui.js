@@ -17,6 +17,7 @@ export function createUI(ctx) {
     stance: $('stance-indicator'),
     micIndicator: $('mic-indicator'), micFill: $('mic-level-fill'), micState: $('mic-state'),
     girlsFill: $('girls-fill'), girlsState: $('girls-state'),
+    healthFill: $('health-fill'), healthState: $('health-state'),
     alertVignette: $('alert-vignette'), flash: $('flash-overlay'),
     hitmarker: $('hitmarker'), noisePulse: $('noise-pulse'),
     shushButton: $('shush-button'),
@@ -246,6 +247,11 @@ export function createUI(ctx) {
 
     els.alertVignette.style.opacity = String(clamp(state.alert, 0, 1) * 0.9);
     els.shushButton.classList.toggle('hidden', !state.shushVisible);
+
+    const hp = clamp(state.health ?? 100, 0, 100);
+    els.healthFill.style.width = `${hp}%`;
+    els.healthFill.style.background = hp > 60 ? '#4fd08a' : hp > 30 ? '#e8a33d' : '#e03a2f';
+    els.healthState.textContent = String(Math.round(hp));
   }
 
   return {

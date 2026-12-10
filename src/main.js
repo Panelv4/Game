@@ -1,5 +1,10 @@
-// NIGHTFALL — Silent Extraction. Bootstrap + main loop.
+// NIGHTFALL — Silent Extraction. Bootstrap + main loop + post-processing.
 import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { EventBus, clamp, randRange } from './core/utils.js';
 import { createAudio } from './core/audio.js';
 import { createInput } from './core/input.js';
@@ -9,7 +14,7 @@ import { createBuilder } from './world/builder.js';
 import { createSky } from './world/sky.js';
 import { createWeather } from './world/weather.js';
 import { createExterior } from './world/exterior.js';
-import { createInterior } from './world/interior.js';
+import { createBuilding } from './world/building.js';
 import { createCharacters } from './entities/characters.js';
 import { createPlayer } from './entities/player.js';
 import { createNPC } from './entities/npc.js';
@@ -29,14 +34,57 @@ function loadSettings() {
   return { ...DEFAULT_SETTINGS };
 }
 
+// film-look pass: chromatic aberration, grade, vignette, animated grain
+const GradeShader = {
+  uniforms: {
+    tDiffuse: { value: null },
+    time: { value: 0 },
+  },
+  vertexShader: /* glsl */ `
+    varying vec2 vUv;
+    void main() {
+      vUv = uv;
+      gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+    }
+  `,
+  fragmentShader: /* glsl */ `
+    uniform sampler2D tDiffuse;
+    uniform float time;
+    varying vec2 vUv;
+    void main() {
+      vec2 uv = vUv;
+      vec2 d = (uv - 0.5) * 0.0034;
+      vec3 col;
+      col.r = texture2D(tDiffuse, uv + d).r;
+      col.g = texture2D(tDiffuse, uv).g;
+      col.b = texture2D(tDiffuse, uv - d).b;
+      float l = dot(col, vec3(0.299, 0.587, 0.114));
+      col = mix(vec3(l), col, 1.14);
+      col = (col - 0.5) * 1.07 + 0.5;
+      col += vec3(0.012, 0.008, -0.007);
+      float v = smoothstep(1.3, 0.32, length(uv - 0.5) * 1.62);
+      col *= mix(0.58, 1.0, v);
+      float g = fract(sin(dot(uv * (time + 1.0), vec2(12.9898, 78.233))) * 43758.5453);
+      col += (g - 0.5) * 0.05;
+      gl_FragColor = vec4(col, 1.0);
+    }
+  `,
+};
+
 async function boot() {
   const canvas = document.getElementById('game-canvas');
   const settings = loadSettings();
   const isTouch = 'ontouchstart' in window;
 
+  window.addEventListener('error', (e) => {
+    const el = document.getElementById('loading-text');
+    if (el && !el.closest('.hidden')) el.textContent = `ERROR: ${e.message}`;
+    console.error(e);
+  });
+
   const renderer = new THREE.WebGLRenderer({
     canvas,
-    antialias: settings.quality !== 'low',
+    antialias: settings.quality === 'high',
     powerPreference: 'high-performance',
   });
   renderer.setSize(window.innerWidth, window.innerHeight);
@@ -44,11 +92,11 @@ async function boot() {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.12;
+  renderer.toneMappingExposure = 1.18;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
 
   const scene = new THREE.Scene();
-  scene.fog = new THREE.FogExp2(0x0a1222, 0.0125);
+  scene.fog = new THREE.FogExp2(0x0b1322, 0.0115);
   const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.08, 520);
   scene.add(camera);
 
@@ -57,12 +105,28 @@ async function boot() {
     events: new EventBus(),
     world: { colliders: [], occluders: [], isInside: () => false, surfaceAt: () => 'grass' },
     elapsed: 0,
-    state: 'loading', // loading | menu | play | paused
+    state: 'loading',
     voicesEnabled: true,
     training: false,
     isTouch,
   };
   window.__nightfall = ctx;
+
+  // ---- post-processing ----
+  let composer = null;
+  if (settings.quality !== 'low') {
+    composer = new EffectComposer(renderer);
+    composer.addPass(new RenderPass(scene, camera));
+    const bloom = new UnrealBloomPass(
+      new THREE.Vector2(window.innerWidth, window.innerHeight),
+      settings.quality === 'high' ? 0.42 : 0.3, 0.65, 0.82
+    );
+    composer.addPass(bloom);
+    const grade = new ShaderPass(GradeShader);
+    composer.addPass(grade);
+    composer.addPass(new OutputPass());
+    ctx.gradePass = grade;
+  }
 
   ctx.audio = createAudio();
   ctx.input = createInput(canvas);
@@ -82,38 +146,42 @@ async function boot() {
 
   // ---------- loading ----------
   ctx.ui.setProgress(0.02, 'Loading audio…');
-  await ctx.audio.loadAll((f, name) => ctx.ui.setProgress(0.02 + f * 0.5, `Audio · ${name}`));
-  ctx.ui.setProgress(0.55, 'Loading characters…');
+  await ctx.audio.loadAll((f, name) => ctx.ui.setProgress(0.02 + f * 0.42, `Audio · ${name}`));
+  ctx.ui.setProgress(0.46, 'Loading characters…');
   ctx.characters = await createCharacters(ctx);
-  ctx.ui.setProgress(0.68, 'Building the compound…');
+  ctx.ui.setProgress(0.58, 'Building the compound…');
   ctx.builder = createBuilder(ctx);
-  ctx.exterior = createExterior(ctx);
-  ctx.interior = createInterior(ctx);
-  ctx.ui.setProgress(0.82, 'Calling the storm…');
   ctx.sky = createSky(ctx);
+  ctx.sky.buildEnvironment(); // reflections before the world is added
+  ctx.exterior = createExterior(ctx);
+  ctx.building = createBuilding(ctx);
+  ctx.ui.setProgress(0.78, 'Calling the storm…');
   ctx.weather = createWeather(ctx);
   ctx.cinematics = createCinematics(ctx);
-  ctx.ui.setProgress(0.92, 'Deploying agents…');
+  ctx.ui.setProgress(0.88, 'Deploying agents…');
   ctx.player = createPlayer(ctx);
   ctx.npcs = [
     createNPC(ctx, {
       name: 'RANA', voice: 'k1', tint: 0x4c3f38,
-      start: new THREE.Vector3(-6.2, 0, -11.2), startYaw: 2.4,
+      start: new THREE.Vector3(5.6, 6.8, -2.4), startYaw: 2.6,
       patrol: [
-        new THREE.Vector3(-6.2, 0, -11.2),
-        new THREE.Vector3(-8.6, 0, -14.4),
-        new THREE.Vector3(-3.2, 0, -13.6),
-        new THREE.Vector3(-6.2, 0, -11.2),
+        new THREE.Vector3(5.6, 6.8, -2.4),
+        new THREE.Vector3(8.2, 6.8, -4.4),
+        new THREE.Vector3(1.2, 6.8, -1.2),
+        new THREE.Vector3(-6.2, 6.8, -1.2),
+        new THREE.Vector3(1.2, 6.8, -1.2),
       ],
     }),
     createNPC(ctx, {
       name: 'SALIM', voice: 'k2', tint: 0x3a4450,
-      start: new THREE.Vector3(-3.4, 0, -14.2), startYaw: -1.2,
+      start: new THREE.Vector3(4.8, 0, -3.6), startYaw: -1.1,
       patrol: [
-        new THREE.Vector3(-3.4, 0, -14.2),
-        new THREE.Vector3(-8.8, 0, -9.6),
-        new THREE.Vector3(-4.6, 0, -9.2),
-        new THREE.Vector3(-3.4, 0, -14.2),
+        new THREE.Vector3(4.8, 0, -3.6),
+        new THREE.Vector3(8.6, 0, -2.2),
+        new THREE.Vector3(8.6, 0, 3.6),
+        new THREE.Vector3(-1.4, 0, 3.2),
+        new THREE.Vector3(-1.6, 0, -1.4),
+        new THREE.Vector3(4.8, 0, -3.6),
       ],
     }),
   ];
@@ -127,7 +195,6 @@ async function boot() {
   ctx.ui.showMenu();
   ctx.audio.resume();
 
-  // menu backdrop image (generated art), used as CSS background
   const img = new Image();
   img.onload = () => {
     document.getElementById('menu-screen').style.setProperty('--menu-bg', `url(${img.src})`);
@@ -142,7 +209,6 @@ async function boot() {
     ctx.ui.hideMenu();
     ctx.audio.startAmbient();
     ctx.audio.resume();
-    // the mic makes the world hear you — ask politely on first run
     ctx.mic.enable().then((ok) => {
       const el = document.getElementById('mic-enable-state');
       if (el) el.textContent = ok ? 'listening' : 'denied';
@@ -155,7 +221,7 @@ async function boot() {
       });
     });
     if (training) {
-      ctx.director.d.phase = 'infiltrate';
+      ctx.director.d.phase = 'gate';
       ctx.director.setObjective('TRAINING — explore the compound and test your gear');
       ctx.events.emit('subtitle', { speaker: 'COMMAND', text: 'Training mode. No one dies tonight. Learn the house.', italic: true });
     } else {
@@ -170,7 +236,6 @@ async function boot() {
     if (!on && !ctx.cinematics.active) document.body.classList.remove('cinematic');
   }
 
-  // pause key handling (works across states)
   window.addEventListener('keydown', (e) => {
     if (e.code === 'Escape' || e.code === 'KeyP') {
       if (ctx.state === 'play') setPaused(true);
@@ -178,11 +243,11 @@ async function boot() {
     }
   });
 
-  // ---------- resize ----------
   window.addEventListener('resize', () => {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
     renderer.setSize(window.innerWidth, window.innerHeight);
+    composer?.setSize(window.innerWidth, window.innerHeight);
   });
 
   // ---------- main loop ----------
@@ -192,9 +257,9 @@ async function boot() {
 
   function menuCamera(dt) {
     menuAngle += dt * 0.045;
-    const r = 34;
-    camera.position.set(Math.cos(menuAngle) * r, 9 + Math.sin(ctx.elapsed * 0.19) * 1.4, Math.sin(menuAngle) * r + 2);
-    camera.lookAt(0, 2.4, -8);
+    const r = 36;
+    camera.position.set(Math.cos(menuAngle) * r, 11 + Math.sin(ctx.elapsed * 0.19) * 1.6, Math.sin(menuAngle) * r - 4);
+    camera.lookAt(0, 5.2, -2);
   }
 
   function frame() {
@@ -206,7 +271,7 @@ async function boot() {
 
     if (ctx.state === 'paused') {
       ctx.ui.update(dt, null);
-      renderer.render(scene, camera);
+      composer ? composer.render() : renderer.render(scene, camera);
       ctx.input.endFrame();
       return;
     }
@@ -222,12 +287,12 @@ async function boot() {
     ctx.weather.update(dt, ctx.elapsed, camera);
     ctx.sky.update(dt, ctx.elapsed);
     ctx.exterior.update(dt, ctx.elapsed);
-    ctx.interior.update(dt, ctx.elapsed);
+    ctx.building.update(dt, ctx.elapsed);
     ctx.cinematics.update(dt);
     if (ctx.state === 'play') ctx.director.update(dt);
     ctx.audio.update(dt, camera);
+    if (ctx.gradePass) ctx.gradePass.uniforms.time.value = ctx.elapsed;
 
-    // HUD
     const yaw = ctx.player.yaw;
     const idx = ((Math.round(((-yaw - Math.PI / 2) / (Math.PI / 4)) % 8) + 8) % 8);
     ctx.ui.update(dt, {
@@ -242,9 +307,10 @@ async function boot() {
       girlsLoudness: ctx.girls.loudness,
       alert: Math.max(0, ...ctx.npcs.map((n) => n.alert)) / 100,
       shushVisible: ctx.girls.state.shushPrompt,
+      health: ctx.player.health,
     });
 
-    renderer.render(scene, camera);
+    composer ? composer.render() : renderer.render(scene, camera);
     ctx.input.endFrame();
   }
   frame();

@@ -1,14 +1,16 @@
-// Mission director: flow, objectives, scares, mic->world noise bridge, win/lose, stats.
+// Mission director v2: gate -> terrace -> ground floor -> rescue -> escort.
+// Ambient scares, mic->noise bridge, combat reactions, win/lose, stats.
 import * as THREE from 'three';
-import { randRange, pick, clamp, formatTime } from '../core/utils.js';
+import { randRange, clamp, formatTime } from '../core/utils.js';
 import { speak } from './dialogue.js';
 
 export function createDirector(ctx) {
   const d = {
-    phase: 'menu', // menu | intro | infiltrate | clear | rescue | escort | done
+    phase: 'menu', // menu | intro | gate | terrace | infiltrate | clear | rescue | escort | done
     startTime: 0,
     scareTimer: randRange(28, 55),
     micNoiseTimer: 0,
+    screamCd: 0,
     objective: '',
     stats: {
       time: 0, detections: 0, shots: 0, takedowns: 0, shushes: 0, girlsSaved: 0,
@@ -17,13 +19,31 @@ export function createDirector(ctx) {
 
   ctx.events.on('spotted', () => { d.stats.detections++; });
   ctx.events.on('shushed', () => { d.stats.shushes++; });
-  ctx.events.on('npcDown', ({ cause }) => { if (cause === 'takedown') d.stats.takedowns++; });
+  ctx.events.on('npcDown', ({ cause }) => {
+    if (cause === 'takedown') d.stats.takedowns++;
+  });
+
+  // girls scream when the shooting starts
+  ctx.events.on('noise', (evt) => {
+    if (evt.type === 'gun' && !ctx.girls.anyFreed && d.screamCd <= 0 && d.phase !== 'menu' && d.phase !== 'intro') {
+      d.screamCd = 30;
+      speak(ctx, 'girl_scream', { pos: ctx.girls.roomCenter(), maxDist: 26, volume: 1.1 });
+      ctx.girls.state.loudness = clamp(ctx.girls.state.loudness + 15, 0, 100);
+    }
+  });
+
+  ctx.events.on('gateOpened', () => {
+    if (d.phase === 'gate') {
+      d.phase = 'terrace';
+      setObjective('Climb the fire-escape stairs to the terrace');
+    }
+  });
 
   ctx.events.on('girlsFreed', () => {
     d.stats.girlsSaved = 3;
-    if (d.phase === 'rescue' || d.phase === 'clear') {
+    if (d.phase !== 'escort' && d.phase !== 'done') {
       d.phase = 'escort';
-      setObjective('Escort the girls to the van at the gate');
+      setObjective('Escort the girls to the van');
       speak(ctx, 'agent_move', { maxDist: 22 });
     }
   });
@@ -31,9 +51,7 @@ export function createDirector(ctx) {
   ctx.events.on('gameover', ({ win }) => {
     if (d.phase === 'done') return;
     d.phase = 'done';
-    if (!win) {
-      setTimeout(() => finish(false), 900);
-    }
+    if (!win) setTimeout(() => finish(false), 900);
   });
 
   function setObjective(text) {
@@ -49,41 +67,40 @@ export function createDirector(ctx) {
     ctx.audio.startAmbient();
     ctx.ui.setCinematic(true);
 
-    // briefing card
     await ctx.ui.storySequence([
-      'A remote compound, 0200 hours.',
-      'Three girls. Two armed captors.',
-      'The storm is your cover — and their alarm.',
+      'A three-floor safehouse. A storm.',
+      'Three girls are being held on the ground floor.',
+      'You enter from the back — over the terrace.',
     ]);
 
     const V = THREE.Vector3;
     ctx.cinematics.play([
       {
-        dur: 5.2,
-        fromPos: new V(-38, 22, 46), toPos: new V(-16, 11, 30),
-        fromLook: new V(0, 2, -6), toLook: new V(0, 2, -8),
-        fovFrom: 52, fovTo: 58,
-        voice: 'narr_intro', sfx: 'thunder', sfxVolume: 0.5,
+        dur: 5.4,
+        fromPos: new V(-34, 26, -52), toPos: new V(-13, 15, -30),
+        fromLook: new V(0, 5, -2), toLook: new V(0, 6, -2),
+        fovFrom: 50, fovTo: 57,
+        voice: 'narr_intro', sfx: 'thunder', sfxVolume: 0.55,
       },
       {
         dur: 4.6,
-        fromPos: new V(9, 2.2, 12), toPos: new V(3.2, 1.85, 2.5),
-        fromLook: new V(0, 1.6, -6), toLook: new V(0, 1.5, -4),
-        fovFrom: 60, fovTo: 64,
-        sfx: 'wind_loop', sfxVolume: 0.2, sfxRate: 1.2,
+        fromPos: new V(17, 14, -22), toPos: new V(7.5, 11.6, -11),
+        fromLook: new V(0, 10, -2), toLook: new V(0, 9.6, 0),
+        fovFrom: 57, fovTo: 62,
+        sfx: 'wind_loop', sfxVolume: 0.22, sfxRate: 1.25,
       },
       {
-        dur: 4.2,
-        fromPos: new V(2.2, 1.7, 24), toPos: new V(1.6, 1.66, 26.5),
-        fromLook: new V(0.4, 1.5, 6), toLook: new V(1.6, 1.5, 10),
-        fovFrom: 64, fovTo: 68,
+        dur: 4.4,
+        fromPos: new V(3, 2.6, -44), toPos: new V(1.5, 1.7, -37),
+        fromLook: new V(0, 1.8, -31), toLook: new V(0.4, 1.5, -26),
+        fovFrom: 62, fovTo: 68,
         voice: 'narr_entry',
         onEnter: () => ctx.audio.play('radio_blip', { volume: 0.5 }),
       },
     ], () => {
       ctx.ui.setCinematic(false);
-      d.phase = 'infiltrate';
-      setObjective('Infiltrate the house — stay quiet');
+      d.phase = 'gate';
+      setObjective('Open the back gate');
     });
   }
 
@@ -93,20 +110,21 @@ export function createDirector(ctx) {
       ctx.ui.setCinematic(true);
       const cam = ctx.camera.position.clone();
       const V = THREE.Vector3;
+      const ex = ctx.exterior.extraction.pos;
       ctx.cinematics.play([
         {
-          dur: 3.4,
-          fromPos: cam.clone().add(new V(0, 1.2, 0)), toPos: cam.clone().add(new V(2.4, 2.2, 3.4)),
-          fromLook: ctx.exterior.extraction.pos.clone().add(new V(0, 1.4, 0)),
-          toLook: ctx.exterior.extraction.pos.clone().add(new V(0, 1.2, 0)),
+          dur: 3.6,
+          fromPos: cam.clone().add(new V(0, 1.4, 0)), toPos: cam.clone().add(new V(2.6, 2.4, 3.6)),
+          fromLook: ex.clone().add(new V(0, 1.4, 0)),
+          toLook: ex.clone().add(new V(0, 1.2, 0)),
           fovFrom: 68, fovTo: 54,
           voice: 'agent_win', sfx: 'van_idle', sfxVolume: 0.4,
         },
         {
-          dur: 3.2,
-          fromPos: new V(6, 3.2, 36), toPos: new V(14, 9, 48),
-          fromLook: new V(0, 1.5, 28), toLook: new V(0, 2, 20),
-          fovFrom: 54, fovTo: 48,
+          dur: 3.4,
+          fromPos: new V(7, 3.4, 31), toPos: new V(16, 11, 44),
+          fromLook: new V(0, 1.5, 25), toLook: new V(0, 4, 12),
+          fovFrom: 54, fovTo: 47,
           sfx: 'whoosh', sfxVolume: 0.5,
         },
       ], () => {
@@ -131,8 +149,7 @@ export function createDirector(ctx) {
 
   // ---------- ambient scares ----------
   function ambientScare() {
-    const pickIdx = Math.floor(Math.random() * 4);
-    switch (pickIdx) {
+    switch (Math.floor(Math.random() * 4)) {
       case 0:
         ctx.audio.play('stinger', { volume: 0.16, rate: 1.18 });
         ctx.events.emit('subtitle', { speaker: '—', text: '*a scream rides the wind*', italic: true });
@@ -141,13 +158,13 @@ export function createDirector(ctx) {
         ctx.sky.strike();
         break;
       case 2:
-        ctx.audio.playAt('door_creak', { x: 0, y: 1, z: -4 }, { volume: 0.5, maxDist: 30 });
-        ctx.events.emit('subtitle', { speaker: '—', text: '*the front door creaks*', italic: true });
+        ctx.audio.playAt('door_creak', { x: 0, y: 1, z: 6 }, { volume: 0.5, maxDist: 30 });
+        ctx.events.emit('subtitle', { speaker: '—', text: '*a door creaks somewhere below*', italic: true });
         break;
       default:
         ctx.audio.playAt('cloth', ctx.girls.roomCenter(), { volume: 0.4, maxDist: 22 });
         ctx.audio.play('stinger', { volume: 0.1, rate: 1.35 });
-        ctx.events.emit('subtitle', { speaker: '—', text: '*something drags across the floor above*', italic: true });
+        ctx.events.emit('subtitle', { speaker: '—', text: '*something drags across the floor*', italic: true });
         break;
     }
     d.scareTimer = randRange(34, 68);
@@ -158,8 +175,9 @@ export function createDirector(ctx) {
     if (d.phase === 'menu' || d.phase === 'done') return;
 
     d.stats.time = ctx.elapsed - d.startTime;
+    if (d.screamCd > 0) d.screamCd -= dt;
 
-    // --- player voice becomes world noise (microphone) ---
+    // --- player voice -> world noise (microphone) ---
     const mic = ctx.mic;
     if (mic.state.enabled && mic.state.speaking) {
       d.micNoiseTimer -= dt;
@@ -168,18 +186,23 @@ export function createDirector(ctx) {
         const tier = mic.voiceTier();
         const radius = tier === 3 ? 24 : tier === 2 ? 13 : 4.5;
         const outdoorMask = ctx.world.isInside(ctx.player.position) ? 1 : 0.62;
-        ctx.events.emit('noise', {
-          pos: ctx.player.position.clone(),
-          radius: radius * outdoorMask,
-          type: 'voice',
-        });
+        ctx.events.emit('noise', { pos: ctx.player.position.clone(), radius: radius * outdoorMask, type: 'voice' });
       }
     }
 
     // --- phase transitions ---
     const p = ctx.player.position;
-    if (d.phase === 'infiltrate') {
-      if (p.distanceTo(new THREE.Vector3(0, 0, -8)) < 15 || ctx.world.isInside(p)) {
+    const ROOF = ctx.building.ROOF_Y;
+
+    if (d.phase === 'terrace') {
+      if (p.y > ROOF - 0.7 && Math.abs(p.x) < 12 && p.z > -9 && p.z < 7) {
+        d.phase = 'infiltrate';
+        setObjective('Get down to the ground floor — the girls are there');
+        ctx.audio.play('stinger', { volume: 0.2 });
+        ctx.events.emit('subtitle', { speaker: '—', text: '*the roof is soaked — the house breathes below*', italic: true });
+      }
+    } else if (d.phase === 'infiltrate') {
+      if (p.y < 0.6 && ctx.world.isInside(p)) {
         d.phase = 'clear';
         setObjective('Neutralise the two captors — or slip past them');
         ctx.audio.play('stinger', { volume: 0.22 });
@@ -201,7 +224,7 @@ export function createDirector(ctx) {
     // --- extraction ---
     if (d.phase === 'escort' && ctx.girls.allFreed) {
       const ex = ctx.exterior.extraction;
-      const allThere = ctx.girls.list.every((g) => g.girl.group.position.distanceTo(ex.pos) < ex.radius + 1.5);
+      const allThere = ctx.girls.list.every((g) => g.girl.group.position.distanceTo(ex.pos) < ex.radius + 1.8);
       const playerThere = p.distanceTo(ex.pos) < ex.radius;
       if (allThere && playerThere) {
         d.phase = 'done';

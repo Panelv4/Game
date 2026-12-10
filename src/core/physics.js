@@ -1,14 +1,19 @@
-// Minimal circle-vs-AABB collision for characters moving through the world.
+// Character physics: circle-vs-AABB collision with step-up (stairs), ground height, LOS.
 import * as THREE from 'three';
 
 const tmp = new THREE.Vector3();
 
-export function resolveCircleXZ(pos, radius, colliders, height = 1.8) {
-  for (const box of colliders) {
-    // vertical overlap test (skip anything the character can step over / duck under)
-    if (pos.y + height < box.min.y + 0.05 || pos.y > box.max.y - 0.05) continue;
+// Walkable step height — anything at most this far above the feet is climbed, not collided.
+export const STEP_HEIGHT = 0.62;
 
-    // closest point on the box to the character's XZ circle
+export function resolveCircleXZ(pos, radius, colliders, height = 1.8, stepHeight = STEP_HEIGHT) {
+  for (const box of colliders) {
+    // vertical overlap test (skip anything the character can step onto or pass under)
+    if (pos.y + height < box.min.y + 0.05 || pos.y > box.max.y - 0.05) continue;
+    // walkable step: a low block whose top is near foot level becomes ground, not a wall
+    const above = box.max.y - pos.y;
+    if (above > 0.02 && above <= stepHeight) continue;
+
     const cx = Math.max(box.min.x, Math.min(pos.x, box.max.x));
     const cz = Math.max(box.min.z, Math.min(pos.z, box.max.z));
     const dx = pos.x - cx;
@@ -23,7 +28,6 @@ export function resolveCircleXZ(pos, radius, colliders, height = 1.8) {
       pos.x += dx * push;
       pos.z += dz * push;
     } else {
-      // center is inside the box: push out along the shallowest axis
       const toMinX = pos.x - box.min.x + radius;
       const toMaxX = box.max.x - pos.x + radius;
       const toMinZ = pos.z - box.min.z + radius;
@@ -36,6 +40,21 @@ export function resolveCircleXZ(pos, radius, colliders, height = 1.8) {
     }
   }
   return pos;
+}
+
+// Highest walkable surface under the character's XZ position (stairs, floors, terrain = 0).
+export function groundHeightAt(pos, colliders, currentY = 0, stepHeight = STEP_HEIGHT) {
+  let best = 0;
+  for (const box of colliders) {
+    const above = box.max.y - currentY;
+    if (above > stepHeight + 0.05) continue; // can't reach this surface from here
+    if (box.max.y <= best) continue;
+    if (pos.x >= box.min.x - 0.12 && pos.x <= box.max.x + 0.12 &&
+        pos.z >= box.min.z - 0.12 && pos.z <= box.max.z + 0.12) {
+      best = box.max.y;
+    }
+  }
+  return best;
 }
 
 // Line of sight: is `to` visible from `from` (blocked by occluder meshes)?
