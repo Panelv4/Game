@@ -173,24 +173,23 @@ export const GIRL_LINES = {
   kavya: {
     name: 'KAVYA',
     idle: [
-      { text: 'The smaller one. The one they call Salim. I know him.' },
-      { text: 'He is from my town. He kept saying he did not know me. He lied.' },
+      { text: 'The smaller one. The one they call Salim. I know him. He is from my town. He kept saying he did not know me, but I see that he does.', voice: 'g3_think' },
       { text: 'They are moving us tomorrow. Tonight is the only night.' },
     ],
     scared: [
+      { text: 'They have a buyer. Someone pays them for all of this. That is why they keep asking which one of us is Kavya.', voice: 'g3_buyer' },
       { text: 'Do not open the door. Do not let them see you.' },
-      { text: 'They have a buyer. Someone pays them for this.' },
     ],
     freed: [
-      { text: 'Listen to me. The manifest. On the table downstairs. Take it.' },
-      { text: 'I can walk. I can walk. Go, help the others first.' },
+      { text: 'Listen to me. The manifest. On the table downstairs. Take it. It proves everything, names and dates and all of it.', voice: 'g3_manifest' },
+      { text: 'I can walk. I can walk. Go, help the others first. I am right behind you, I promise.', voice: 'g3_walk' },
     ],
     escort: [
       { text: 'This is the road they drove us in on. I remember the turns.' },
-      { text: 'If we get out — I am testifying. All of it.' },
+      { text: 'If we get out tonight, I am testifying. All of it. Every name I heard through that wall.', voice: 'g3_testify' },
     ],
     safe: [
-      { text: 'You should know their names. Both of them. I do.' },
+      { text: 'You should know their names. Both of them. I do. I remember every voice in this house.', voice: 'g3_names' },
       { text: 'It is not over for me. But tonight, we won.' },
     ],
   },
