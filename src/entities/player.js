@@ -25,7 +25,7 @@ export function createPlayer(ctx) {
     speed: 0,
     isCrouching: false,
     isSprinting: false,
-    flashlightOn: false,
+    flashlightOn: true,
     ammo: 12,
     reserve: 24,
     reloading: false,

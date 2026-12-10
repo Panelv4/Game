@@ -47,25 +47,25 @@ const GradeShader = {
       gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
     }
   `,
-  fragmentShader: /* glsl */ `
+    fragmentShader: /* glsl */ `
     uniform sampler2D tDiffuse;
     uniform float time;
     varying vec2 vUv;
     void main() {
       vec2 uv = vUv;
-      vec2 d = (uv - 0.5) * 0.0034;
+      vec2 d = (uv - 0.5) * 0.0012;
       vec3 col;
       col.r = texture2D(tDiffuse, uv + d).r;
       col.g = texture2D(tDiffuse, uv).g;
       col.b = texture2D(tDiffuse, uv - d).b;
       float l = dot(col, vec3(0.299, 0.587, 0.114));
-      col = mix(vec3(l), col, 1.14);
-      col = (col - 0.5) * 1.07 + 0.5;
-      col += vec3(0.012, 0.008, -0.007);
-      float v = smoothstep(1.3, 0.32, length(uv - 0.5) * 1.62);
-      col *= mix(0.58, 1.0, v);
+      col = mix(vec3(l), col, 1.1);
+      col = (col - 0.5) * 1.04 + 0.5;
+      col += vec3(0.010, 0.007, -0.005);
+      float v = smoothstep(1.42, 0.42, length(uv - 0.5) * 1.55);
+      col *= mix(0.78, 1.0, v);
       float g = fract(sin(dot(uv * (time + 1.0), vec2(12.9898, 78.233))) * 43758.5453);
-      col += (g - 0.5) * 0.05;
+      col += (g - 0.5) * 0.018;
       gl_FragColor = vec4(col, 1.0);
     }
   `,
@@ -92,7 +92,7 @@ async function boot() {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.18;
+  renderer.toneMappingExposure = 1.5;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
 
   const scene = new THREE.Scene();
@@ -110,6 +110,7 @@ async function boot() {
     training: false,
     isTouch,
   };
+  if (isTouch) document.body.classList.add('touch');
   window.__nightfall = ctx;
 
   // ---- post-processing ----

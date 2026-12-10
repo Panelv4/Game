@@ -69,13 +69,18 @@ export function createMic() {
     const db = 20 * Math.log10(rms + 1e-9);
     state.db = Math.max(-100, db);
 
-    // Learn the ambient floor slowly.
-    if (db < state.ambientFloor) state.ambientFloor += (db - state.ambientFloor) * 0.02;
-    else state.ambientFloor += 0.01 * dt * 10; // creep back up very slowly
+    // Learn the ambient noise floor: track the quietest moment,
+    // creeping up fast enough to adapt to a noisy room.
+    if (state.db < state.ambientFloor) {
+      state.ambientFloor += (state.db - state.ambientFloor) * 0.5;
+    } else {
+      state.ambientFloor += 0.6 * dt;
+    }
+    state.ambientFloor = Math.min(state.ambientFloor, -12);
 
-    // Sensitivity shifts the speech threshold above the noise floor.
-    const speakThresh = state.ambientFloor + 10 + (1 - state.sensitivity) * 22; // e.g. floor(-60)+10..32
-    const shoutThresh = speakThresh + 10;
+    // Threshold sits clearly above the learned floor; sensitivity moves it.
+    const speakThresh = state.ambientFloor + 8 + (1 - state.sensitivity) * 20;
+    const shoutThresh = speakThresh + 9;
 
     const target = Math.max(0, Math.min(1, (db - state.ambientFloor) / 40));
     state.level += (target - state.level) * (target > state.level ? 0.35 : 0.08);

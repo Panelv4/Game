@@ -68,7 +68,7 @@ export function createSky(ctx) {
           float cl = fbm(uv * 1.15 + vec2(time * 0.012, time * 0.006));
           float clouds = smoothstep(0.42, 0.85, cl) * smoothstep(0.0, 0.14, h);
           float moonLight = pow(max(dot(dir, moonDir), 0.0), 2.0);
-          vec3 cloudCol = mix(vec3(0.016, 0.022, 0.04), vec3(0.10, 0.13, 0.21), moonLight);
+          vec3 cloudCol = mix(vec3(0.045, 0.058, 0.095), vec3(0.16, 0.20, 0.30), moonLight);
           cloudCol += vec3(0.55, 0.62, 0.85) * flash * (0.35 + 0.65 * smoothstep(0.3, 0.9, cl));
           col = mix(col, cloudCol, clouds * 0.92);
 
@@ -145,7 +145,7 @@ export function createSky(ctx) {
       pmrem.compileEquirectangularShader();
       const rt = pmrem.fromScene(scene, 0.06, 1, 900);
       scene.environment = rt.texture;
-      scene.environmentIntensity = 0.55;
+      scene.environmentIntensity = 0.85;
       pmrem.dispose();
     } catch (e) {
       console.warn('PMREM environment failed', e);
@@ -194,9 +194,9 @@ export function createSky(ctx) {
     }
 
     skyUniforms.flash.value = flashLevel * 0.9;
-    hemi.intensity = 0.5 + flashLevel * 1.5;
-    ambient.intensity = 0.22 + flashLevel * 1.1;
-    moonLight.intensity = 1.35 + flashLevel * 2.6;
+    hemi.intensity = 1.35 + flashLevel * 1.8;
+    ambient.intensity = 0.7 + flashLevel * 1.3;
+    moonLight.intensity = 3.4 + flashLevel * 3.2;
     stars.material.opacity = 0.85 - flashLevel * 0.65;
 
     nextStrike -= dt;

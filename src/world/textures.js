@@ -168,13 +168,13 @@ export function grassTexture(repeat = 24) {
   const size = 256;
   const c = canvas(size);
   const ctx = c.getContext('2d');
-  ctx.fillStyle = '#141f16';
+  ctx.fillStyle = '#26351f';
   ctx.fillRect(0, 0, size, size);
   for (let i = 0; i < 3000; i++) {
     const x = Math.random() * size, y = Math.random() * size;
     const l = 2 + Math.random() * 7;
-    const shade = 22 + Math.random() * 48;
-    ctx.strokeStyle = `rgba(${shade * 0.5},${shade + 16},${shade * 0.55},${0.25 + Math.random() * 0.45})`;
+    const shade = 36 + Math.random() * 54;
+    ctx.strokeStyle = `rgba(${shade * 0.55},${shade + 20},${shade * 0.6},${0.25 + Math.random() * 0.45})`;
     ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(x, y);
@@ -189,7 +189,7 @@ export function asphaltTexture(repeat = 8) {
   const size = 256;
   const c = canvas(size);
   const ctx = c.getContext('2d');
-  ctx.fillStyle = '#1b1e22';
+  ctx.fillStyle = '#2a2e34';
   ctx.fillRect(0, 0, size, size);
   for (let i = 0; i < 2200; i++) {
     const x = Math.random() * size, y = Math.random() * size;
