@@ -1,0 +1,25 @@
+{
+  "name": "nightfall-silent-extraction",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "NIGHTFALL — Silent Extraction: a 3D stealth-action rescue game. Android + desktop.",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "gen:audio": "python3 tools/gen_audio.py",
+    "android:add": "npx cap add android",
+    "android:sync": "npm run build && npx cap sync android",
+    "android:open": "npx cap open android"
+  },
+  "dependencies": {
+    "@capacitor/android": "^6.2.4",
+    "@capacitor/cli": "^6.2.4",
+    "@capacitor/core": "^6.2.4",
+    "three": "0.170.0"
+  },
+  "devDependencies": {
+    "vite": "5.4.11"
+  }
+}

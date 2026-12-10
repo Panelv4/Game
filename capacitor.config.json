@@ -1,0 +1,14 @@
+{
+  "appId": "com.nightfall.silentextraction",
+  "appName": "NIGHTFALL",
+  "webDir": "dist",
+  "backgroundColor": "#05070d",
+  "android": {
+    "allowMixedContent": false,
+    "captureInput": true,
+    "webContentsDebuggingEnabled": false
+  },
+  "server": {
+    "androidScheme": "https"
+  }
+}
